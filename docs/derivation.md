@@ -31,7 +31,7 @@
 1. **`.gitattributes` 與 `rootMaps` 正交**：`.gitattributes` 透過三 profile 的 `owns` 直接從母版根複製，不經 `rootMaps`；framework／shared 的根 `.gitignore` 僅來自 `rootMaps`（母版根 `.gitignore` 已被兩者 excludes）。兩者無路徑衝突。
 2. **hoist 與自描述對齊**：派生後 `role.json` 的 `owns`／`excludes` 同步剝離 `templates/<role>/`、`docs/<role>/` 前綴，並把 `rootMaps` 目標路徑併入 `owns`（見規則 2、4）。
 3. **目錄級匹配與 `.gitkeep`**：`dir/` 或 `dir/**` 規則匹配時一律包含該目錄下所有檔案（含 `.gitkeep`），除非被 `excludes` 命中；`excludes` 的目錄前綴（如 `.codelk/agents/`）排除該目錄及底下全部檔案與 `.gitkeep`。
-4. **派生後 role.json 形態**：移除 `profiles` 與 `rootMaps`，只保留 `schema`、`role`、`name`、`owns`、`excludes`。
+4. **派生後 role.json 形態**：移除 `profiles` 與 `rootMaps`，只保留 `schema`、`role`、`name`、`owns`、`excludes`。`rootMaps` 的目標路徑併入 `owns` 時，若同時被 rewrite 後的 `excludes` 命中（如 framework／shared 的 excludes 含 `README.md`），須自 `excludes` 移除該項，以維持「owns 與 excludes 互斥」的自描述一致性（excludes 優先鐵律）。
 5. **輸出落點與覆蓋保護**：預設輸出 `dist/<role>/`（對齊 `.gitignore` 的 `dist/`），可用 `-OutDir` 自訂。目標目錄已存在且非空時預設報錯中止；明確傳入 `-Force` 才清空重建。
 6. **不執行 `git init`**：腳本只負責檔案派發與邊界驗證，不介入版本控制；版控初始化由人工或外部發布流程執行。
 
