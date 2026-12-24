@@ -6,7 +6,7 @@
 ## [Unreleased]
 
 ### Changed
-- **新增 `.gitattributes` 統一換行符**：根目錄 `.gitattributes`（`* text=auto eol=lf`，`.ps1/.bat/.cmd` 為 CRLF、`.sh/.md/.json/.toml/.yml/.yaml` 為 LF），避免跨平台換行符差異破壞檔案 SHA-256 Hash，確保同步 Hash 一致；同步加入 `role.json` 三 profile 的 `owns` 與 `STRUCTURE.md` 目錄樹／角色歸屬表。
+- **新增 `.gitattributes` 統一換行符**：根目錄 `.gitattributes`（`* text=auto eol=lf`，`.ps1/.sh/.md/.json/.toml/.yml/.yaml` 為 LF、`.bat/.cmd` 為 CRLF），避免跨平台換行符差異破壞檔案 SHA-256 Hash，確保同步 Hash 一致；同步加入 `role.json` 三 profile 的 `owns` 與 `STRUCTURE.md` 目錄樹／角色歸屬表。
 - **修正 `templates/framework/.gitignore` 誤擋範本檔**：該檔位於子目錄時，原本的 `/.claude/`、`/.codelk/local/` 等根錨定規則會以 `templates/framework/` 為基準，導致 5 個 `.example` 範本被忽略；改為 `dir/*` 搭配 `!*.example` 反向規則（派生至 framework 根目錄後排除效果不變）。
 - **清理 `AGENTS.md` 舊目錄殘留**：移除 v9 三分法（`.codelk/eco/rules/`、`.codelk/project/rules/` 等巢狀分層）的過時敘述，改為 `.codelk/` 沿用 `.claude/` 慣例、共用與專案資產並存並由 `.codelk/manifest.json` 追蹤；同步更新 `templates/framework/AGENTS.md.example`；`README.md`「目前狀態」移除「尚未 `git init`」的敘述。
 - **補上 `README.md` 與 `LICENSE` 內容**：README 說明母版定位、三個 profile 與文件導覽；LICENSE 採用 MIT（Copyright (c) 2026 Chi-Jen.Liao <cjen.liao@gmail.com>）。
