@@ -187,7 +187,7 @@ function Get-SecretsKeys {
     $path = [System.IO.Path]::Combine([System.IO.Path]::Combine([System.IO.Path]::Combine($script:Root, '.codelk'), 'local'), 'secrets.env')
     $keys = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::Ordinal)
     if (-not [System.IO.File]::Exists($path)) {
-        return $keys
+        return , $keys
     }
     foreach ($raw in ([System.IO.File]::ReadAllLines($path, $script:Utf8NoBom))) {
         $line = $raw.Trim()
@@ -201,7 +201,7 @@ function Get-SecretsKeys {
             [void]$keys.Add($k)
         }
     }
-    return $keys
+    return , $keys
 }
 
 function Get-McpSource {
@@ -240,7 +240,7 @@ function Get-MissingPlaceholders {
                 $val = [string]$mp.Value
                 foreach ($m in [regex]::Matches($val, $script:PlaceholderPattern)) {
                     $name = $m.Groups[1].Value
-                    $hasSecret = $secretKeys.Contains($name)
+                    $hasSecret = ($null -ne $secretKeys) -and $secretKeys.Contains($name)
                     $hasEnv = -not [string]::IsNullOrEmpty([System.Environment]::GetEnvironmentVariable($name))
                     if (-not $hasSecret -and -not $hasEnv -and -not $missing.Contains($name)) {
                         [void]$missing.Add($name)

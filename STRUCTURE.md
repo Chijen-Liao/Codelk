@@ -53,6 +53,7 @@ Codelk/
 ├── templates/                           # 範本（依角色分層；派生時 hoist 至 templates/）
 │   ├── framework/                       #   → framework 的 templates/（初始化與骨架範本）
 │   │   ├── .gitignore                   #     framework 專用 .gitignore（rootMaps 落根，不進 templates/）
+│   │   ├── gitignore.project.example    #     業務專案完整 .gitignore（seed 時落為專案根 .gitignore）
 │   │   ├── AGENTS.md.example
 │   │   ├── CLAUDE.md.example
 │   │   ├── GEMINI.md.example
