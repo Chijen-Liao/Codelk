@@ -6,6 +6,7 @@
 ## [Unreleased]
 
 ### Added
+- **`.codelk/bin/apply-settings.ps1` 階段二（MCP 合併渲染）**：讀取 `.codelk/settings/mcp.json`；`${VAR}` 佔位符一律原樣保留不展開（`secrets.env` 僅檢查存在性，缺值黃色警告）；合併寫入 `.claude/.claude.json` 頂層 `mcpServers`（保留既有欄位，不動 `settings.json`）、`.gemini/settings.json` 頂層 `mcpServers`、`.codex/config.toml` 受控區塊（`# CODELK:MANAGED:START/END`，`${VAR}` 轉為 `env_vars = [...]`，字面值才寫入 `.env` 表；區塊外同名 `[mcp_servers.<name>]` 警告並略過；HTTP 以 `url` 輸出）；`render-state.json` 新增 `render` 欄位（`rendererVersion`／`root`／`inputHash`／`inputs`／`outputs`／`managed`），內容未變為 `UNCHANGED`。
 - **實作 `.codelk/bin/apply-settings.ps1` 階段一**：`.sync.lock` 互斥鎖（陳舊鎖回收、200ms×2s 輪詢、`-LockHeld` 重入）、`activeSessions` 存活檢查（有活躍會話拒絕執行並清陳舊紀錄）、`AGENTS.md` 受控區塊自動索引（掃描 `.codelk/rules/*.md` 根層級，排除 `roles/`；原子寫入）、`render-state.json` 的 `rulesIndex`（`files`／`fingerprint`／`blockHash`）、`-RefreshRulesOnly`、母版防護（`role == template` 拒絕寫入）；MCP 渲染留待階段二。
 - **實作 `scripts/export-role.ps1`（母版派生引擎）**：依 `role.json` 派生 framework／shared／project 至 `dist/<role>/`（可用 `-OutDir`）；母版防護、excludes 優先篩選、hoist、rootMaps 落根並併入派生 `owns`、身份坍縮（移除 `profiles`／`rootMaps`，並自 `excludes` 移除被 rootMaps 覆蓋的 `README.md`）、非空目標覆蓋保護（`-Force`）、派生後邊界驗證（Self-Audit）；不執行 `git init`。
 - **新增 PowerShell 靜態檢查器 `.codelk/scripts/lint-ps.ps1`**（PS 5.1+ 相容，零外部依賴）：掃描全倉 `.ps1`/`.ps1.example`，以位元組檢查 UTF-8 with BOM 與 LF、前 5 行 `#Requires -Version 5.1`，以 AST 檢查禁用 Cmdlet（`Get-Content`／`Set-Content`／`Out-File`、`ConvertFrom-Json -AsHashtable`）、PS 7+ 語法（`??`／三元運算子）與路徑 Cmdlet 漏帶 `-LiteralPath`；通過回傳 0、有問題回傳 1。
