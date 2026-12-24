@@ -2,6 +2,9 @@
 
 本檔案是專案唯一受控的代理規則入口。治理規則放置於 `.codelk/rules/`、`.codelk/skills/`、`.codelk/agents/`、`.codelk/commands/` 與 `.codelk/settings/mcp.json`（沿用 `.claude/` 目錄慣例，不設 `eco/` 等巢狀資料夾）；共用資產與專案資產並存，來源與版本由 `.codelk/manifest.json` 追蹤。下方受控區塊由 `.codelk/bin/apply-settings.ps1` 自動生成，請勿手動編輯。
 
+**規則索引**
+- 修改任何 `.ps1` / `.ps1.example` 時，必讀並遵守 `.codelk/rules/powershell-standards.md`：執行或測試腳本禁用 `-ExecutionPolicy Bypass`（統一 `pwsh -NoProfile -File` 與 `powershell.exe -NoProfile -File`）；交付前必須執行 `.codelk/scripts/lint-ps.ps1` 驗證退出碼為 0。
+
 <!-- CODELK:MANAGED:START -->
 <!-- 由 apply-settings.ps1 生成受控規則索引 -->
 <!-- CODELK:MANAGED:END -->

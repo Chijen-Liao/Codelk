@@ -4,6 +4,9 @@
 
 `.codelk/` 沿用 `.claude/` 目錄慣例（`rules/`、`skills/`、`agents/`、`commands/`、`settings/mcp.json`），**不設**獨立的 `eco/` 或 `project/` 巢狀資料夾；共用資產（來自 shared 庫）與專案自有資產並存於同名目錄，來源與版本由 `.codelk/manifest.json` 追蹤。（`manifest.json` 由 `seed-project.ps1` 初始化時生成，母版階段不手寫。）
 
+**規則索引**
+- 修改任何 `.ps1` / `.ps1.example` 時，必讀並遵守 [`.codelk/rules/powershell-standards.md`](.codelk/rules/powershell-standards.md)：執行或測試腳本禁用 `-ExecutionPolicy Bypass`（統一 `pwsh -NoProfile -File` 與 `powershell.exe -NoProfile -File`）；交付前必須執行 `.codelk/scripts/lint-ps.ps1` 驗證退出碼為 0。
+
 <!-- CODELK:MANAGED:START -->
 <!-- （此區塊由 .codelk/bin/apply-settings.ps1 生成；目前尚未執行，待首次渲染填入） -->
 <!-- CODELK:MANAGED:END -->

@@ -23,3 +23,7 @@
 
 ## 4. 機密與隔離原則
 - 嚴禁在 `.ps1` 腳本中硬編碼任何 API Key 或本機絕對路徑；機密一律於執行期從 `.codelk/local/secrets.env` 動態讀取並注入當前行程環境變數。
+
+## 5. 執行與自動化檢查契約
+- **禁止使用 `-ExecutionPolicy Bypass`**：執行或測試任何 `.ps1` 腳本時，統一使用 `pwsh -NoProfile -File <path>` 與 `powershell.exe -NoProfile -File <path>`（不加 `-ExecutionPolicy Bypass`，避免觸發環境安全策略攔截）。
+- **交付前強制靜態檢查**：每次新增或修改任何 `.ps1` / `.ps1.example` 後，必須主動執行 `pwsh -NoProfile -File .codelk/scripts/lint-ps.ps1`，確認退出碼為 0 後方可交付。
