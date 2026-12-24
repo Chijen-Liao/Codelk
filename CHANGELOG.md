@@ -5,6 +5,9 @@
 
 ## [Unreleased]
 
+### Added
+- **新增 PowerShell 靜態檢查器 `.codelk/scripts/lint-ps.ps1`**（PS 5.1+ 相容，零外部依賴）：掃描全倉 `.ps1`/`.ps1.example`，以位元組檢查 UTF-8 with BOM 與 LF、前 5 行 `#Requires -Version 5.1`，以 AST 檢查禁用 Cmdlet（`Get-Content`／`Set-Content`／`Out-File`、`ConvertFrom-Json -AsHashtable`）、PS 7+ 語法（`??`／三元運算子）與路徑 Cmdlet 漏帶 `-LiteralPath`；通過回傳 0、有問題回傳 1。
+
 ### Changed
 - **補完派生契約規格**：`docs/derivation.md` 新增「規格決策（export-role.ps1 實作契約）」6 條（`.gitattributes` 與 `rootMaps` 正交、hoist 與自描述對齊、`.gitkeep` 與目錄級匹配、派生後 role.json 移除 `rootMaps`、輸出落點 `dist/<role>/` 與 `-Force` 覆蓋保護、不自動 `git init`），同步修訂規則 3／4／7。
 - **新增 `.codelk/rules/powershell-standards.md`**：PS 5.1+ 相容與跨語系防呆規範（`#Requires -Version 5.1`、禁用 PS 7+ 專屬語法、UTF-8 with BOM + LF、外部檔 UTF-8 無 BOM 讀寫、`-LiteralPath`、機密不硬編碼）；所有 `.ps1` 佔位檔與 4 個 `start-*.ps1.example` 補上 `#Requires -Version 5.1` 並轉存 UTF-8 with BOM。
