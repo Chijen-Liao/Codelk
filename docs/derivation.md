@@ -17,13 +17,22 @@
    - `docs/framework/**` → `docs/**`（派生 framework）
    - `templates/project/**` → `templates/**`（派生 project）
    - `docs/project/**` → `docs/**`（派生 project）
-3. **身份坍縮（Role Collapse）**：派生時把 `role` 改寫為目標角色、刪除整個 `profiles` 鍵。
-4. **自描述同步（路徑改寫）**：對坍縮後 `owns`／`excludes` 執行與 hoist 相同的前綴剝離，確保派生倉庫的身份證與實體一致。
+3. **身份坍縮（Role Collapse）**：派生時把 `role` 改寫為目標角色、刪除整個 `profiles` 鍵，並一併移除 `rootMaps`（派生結果為終端倉庫，不再具派生能力；只保留 `schema`、`role`、`name`、`owns`、`excludes`）。
+4. **自描述同步（路徑改寫）**：對坍縮後 `owns`／`excludes` 執行與 hoist 相同的前綴剝離（`templates/<role>/`、`docs/<role>/` → `templates/`、`docs/`），並把 `rootMaps` 的目標路徑（如 `.gitignore`、`README.md`）併入 `owns`，確保 `owns` 涵蓋目標倉庫內所有受管實體路徑。
 5. **母版防護**：`role == "template"` 時 `seed-project.ps1`、`sync-framework.ps1`、`sync-shared.ps1` 拒絕執行（只允許 Export／派生）。
 6. **根目錄落點（rootMaps）**：派生時依 profile 的 `rootMaps` 將來源檔案 direct-copy 至目標根（來源取自母版路徑，不受 `owns`／`excludes` 限制；不參與 hoist，也不在 `templates/` 留下副本）：
    - framework：`templates/framework/.gitignore` → `.gitignore`；`templates/framework/README.md.example` → `README.md`
    - shared：`templates/framework/.gitignore` → `.gitignore`；`templates/framework/README-shared.md.example` → `README.md`
    - project：無（已 owns `.gitignore`、`README.md`）
-7. **派生後驗證**：遍歷 `owns` 範圍確認無 `excludes` 命中；確認 `role.json` 無 `profiles` 鍵；確認 `scripts/export-role.ps1` 不在派生庫中。
+7. **派生後驗證**：遍歷 `owns` 範圍確認無 `excludes` 命中；確認 `role.json` 無 `profiles` 與 `rootMaps` 鍵；確認 `scripts/export-role.ps1` 不在派生庫中。
+
+## 規格決策（export-role.ps1 實作契約）
+
+1. **`.gitattributes` 與 `rootMaps` 正交**：`.gitattributes` 透過三 profile 的 `owns` 直接從母版根複製，不經 `rootMaps`；framework／shared 的根 `.gitignore` 僅來自 `rootMaps`（母版根 `.gitignore` 已被兩者 excludes）。兩者無路徑衝突。
+2. **hoist 與自描述對齊**：派生後 `role.json` 的 `owns`／`excludes` 同步剝離 `templates/<role>/`、`docs/<role>/` 前綴，並把 `rootMaps` 目標路徑併入 `owns`（見規則 2、4）。
+3. **目錄級匹配與 `.gitkeep`**：`dir/` 或 `dir/**` 規則匹配時一律包含該目錄下所有檔案（含 `.gitkeep`），除非被 `excludes` 命中；`excludes` 的目錄前綴（如 `.codelk/agents/`）排除該目錄及底下全部檔案與 `.gitkeep`。
+4. **派生後 role.json 形態**：移除 `profiles` 與 `rootMaps`，只保留 `schema`、`role`、`name`、`owns`、`excludes`。
+5. **輸出落點與覆蓋保護**：預設輸出 `dist/<role>/`（對齊 `.gitignore` 的 `dist/`），可用 `-OutDir` 自訂。目標目錄已存在且非空時預設報錯中止；明確傳入 `-Force` 才清空重建。
+6. **不執行 `git init`**：腳本只負責檔案派發與邊界驗證，不介入版本控制；版控初始化由人工或外部發布流程執行。
 
 > `rootMaps` 即上述 `.gitignore`／README 落根的唯一機制；`templates/framework/.gitignore` 不進派生庫的 `templates/`，`README*.md.example` 亦然。

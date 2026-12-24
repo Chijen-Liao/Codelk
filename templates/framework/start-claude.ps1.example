@@ -1,2 +1,3 @@
+﻿#Requires -Version 5.1
 # 框架啟動器範本（framework profile）
 # TODO: Implement start-claude.ps1

@@ -6,6 +6,8 @@
 ## [Unreleased]
 
 ### Changed
+- **補完派生契約規格**：`docs/derivation.md` 新增「規格決策（export-role.ps1 實作契約）」6 條（`.gitattributes` 與 `rootMaps` 正交、hoist 與自描述對齊、`.gitkeep` 與目錄級匹配、派生後 role.json 移除 `rootMaps`、輸出落點 `dist/<role>/` 與 `-Force` 覆蓋保護、不自動 `git init`），同步修訂規則 3／4／7。
+- **新增 `.codelk/rules/powershell-standards.md`**：PS 5.1+ 相容與跨語系防呆規範（`#Requires -Version 5.1`、禁用 PS 7+ 專屬語法、UTF-8 with BOM + LF、外部檔 UTF-8 無 BOM 讀寫、`-LiteralPath`、機密不硬編碼）；所有 `.ps1` 佔位檔與 4 個 `start-*.ps1.example` 補上 `#Requires -Version 5.1` 並轉存 UTF-8 with BOM。
 - **新增 `.gitattributes` 統一換行符**：根目錄 `.gitattributes`（`* text=auto eol=lf`，`.ps1/.sh/.md/.json/.toml/.yml/.yaml` 為 LF、`.bat/.cmd` 為 CRLF），避免跨平台換行符差異破壞檔案 SHA-256 Hash，確保同步 Hash 一致；同步加入 `role.json` 三 profile 的 `owns` 與 `STRUCTURE.md` 目錄樹／角色歸屬表。
 - **修正 `templates/framework/.gitignore` 誤擋範本檔**：該檔位於子目錄時，原本的 `/.claude/`、`/.codelk/local/` 等根錨定規則會以 `templates/framework/` 為基準，導致 5 個 `.example` 範本被忽略；改為 `dir/*` 搭配 `!*.example` 反向規則（派生至 framework 根目錄後排除效果不變）。
 - **清理 `AGENTS.md` 舊目錄殘留**：移除 v9 三分法（`.codelk/eco/rules/`、`.codelk/project/rules/` 等巢狀分層）的過時敘述，改為 `.codelk/` 沿用 `.claude/` 慣例、共用與專案資產並存並由 `.codelk/manifest.json` 追蹤；同步更新 `templates/framework/AGENTS.md.example`；`README.md`「目前狀態」移除「尚未 `git init`」的敘述。
