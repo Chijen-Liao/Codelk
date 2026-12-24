@@ -1,0 +1,7 @@
+---
+name: example-agent
+description: 範例代理（待填寫用途）
+tools: Read, Grep, Glob
+---
+
+你是本專案的一個自訂代理。請在此描述它的職責與行為。

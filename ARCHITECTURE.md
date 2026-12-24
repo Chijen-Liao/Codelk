@@ -1,0 +1,192 @@
+# ARCHITECTURE.md — 架構決策與取捨（ADR）
+
+> 建立日期：2026-12-24
+> 本文件說明「為什麼這樣設計」。目錄地圖看 [STRUCTURE.md](STRUCTURE.md)；派生契約看 [docs/derivation.md](docs/derivation.md)；變更歷史看 [CHANGELOG.md](CHANGELOG.md)。
+
+---
+
+## 一、定位
+
+本目錄是**母版（template）**：一棵目錄樹涵蓋 v9 三庫（對應 profile：`framework`、`shared`、`project`）所需的全部檔案位置。**Git 分開版控**：由 [scripts/export-role.ps1](scripts/export-role.ps1)（待實作）依 [role.json](role.json) 的 profile 裁切、hoist、坍縮身份，派生各庫獨立倉庫。
+
+規格依據：`E:\Codelk-Docs\ARCHITECTURE-v9.md`（以下稱 v9）。
+
+---
+
+## 二、v9 完整體系版圖（三庫全貌 · v9 原文命名）
+
+```text
+================================================================================
+【Codelk-VS】純基礎設施初始化與雙通道同步器（Zero-Governance Initializer & Syncer）
+   — 只管機制，不管策略；不含任何 AI 治理規則；可打包為可攜式 Zip 分發
+   日常運行期不依賴此庫（僅初始化／同步時需要）
+================================================================================
+Codelk-VS/
+├── templates/                           # Codelk-Project 基礎設施骨架、啟動器與設定範本
+├── scripts/
+│   ├── seed-project.ps1                 # 【初始化器】生成專案隔離骨架、空白 .codelk/ 三分結構與 manifest.json
+│   ├── sync-framework.ps1               # 【通道 1】全量預檢、備份並原子更新 start-*.ps1 與內建腳本
+│   ├── sync-ecosystem.ps1               # 【通道 2】全量預檢、備份並原子拉取 .codelk/eco/
+│   ├── migrate-v02.ps1                  # 【遷移器】0.2.0 → 1.0.0 結構遷移並抽離舊金鑰
+│   └── optional/install-global.ps1      # 【可選】層級 1 原生全域設定器（不屬核心主線）
+├── docs/                                # 架構與操作指南
+├── VERSION                              # 基礎設施框架版本號（1.0.0）
+└── framework.json                       # 發行包來源標記（僅保留於發行 ZIP 根目錄）
+
+================================================================================
+【Codelk-Ecosystem】上游領域生態庫 — 所有通用與領域治理資產的唯一源頭
+   — 獨立 Git 倉庫；可按業務線建立多個；專案以「訂閱」方式拉取（層級 3 才需要）
+================================================================================
+Codelk-Ecosystem/
+├── .codelk/                             # 【納入 Git】領域標準治理與共用資產
+│   ├── rules/
+│   │   └── domain-rules.md              # 領域架構規範、安全紅線、介面契約
+│   ├── roles/
+│   │   └── audit-rules.md               # (Planned 1.1) 審查角色專用規範（預設不列入索引）
+│   ├── mcp.json                         # 領域共用標準中性 MCP 定義（含 ${ENV_VAR} 佔位符）
+│   └── skills/                          # 領域共用 Skills（api-tester/、db-inspector/ …）
+├── CLAUDE.md                            # 【納入 Git】維護此生態庫的開發說明
+├── VERSION                              # 【納入 Git】生態庫語意化版本號（如 1.2.0）
+└── .claude/ .codex/ .gemini/            # 【.gitignore】維護生態庫時的本地運行殼
+
+================================================================================
+【Codelk-Project】自包含業務專案庫 — 站在此根目錄啟動 CLI / VS Code
+   — 獨立 Git 倉庫；日常運行自包含；所有設定／狀態鎖在專案內部
+================================================================================
+<專案根>/
+├── src/                                 # 【納入 Git】專案業務原始碼
+├── .gitignore                           # 忽略 .codelk/local/、.claude/、.codex/、.gemini/
+├── AGENTS.md                            # 【納入 Git】唯一受控規則入口（含 CODELK:MANAGED 標記區塊）
+├── CLAUDE.md                            # 【納入 Git】薄包覆入口（@AGENTS.md）
+├── GEMINI.md                            # 【納入 Git】薄包覆入口（@AGENTS.md）
+├── start-claude.ps1                     # 【納入 Git / 嚴禁嵌金鑰】Claude Code 隔離啟動器（執行期讀 secrets.env）
+├── start-codex.ps1                      # 【納入 Git / 嚴禁嵌金鑰】Codex CLI 隔離啟動器
+├── start-gemini.ps1                     # 【納入 Git / 嚴禁嵌金鑰】Gemini CLI 隔離啟動器
+├── start-vs-code.ps1                    # 【納入 Git / 嚴禁嵌金鑰】單實例檢查與環境注入後啟動 VS Code
+│
+├── .codelk/                             # 專案本地單一真實來源（Project SSOT — 三分法）
+│   ├── manifest.json                    # 【納入 Git】唯一版本、雙通道 Hash 清單與遷移來源紀錄
+│   ├── bin/                             # 【納入 Git / 框架所有】由 sync-framework.ps1 維護
+│   │   ├── apply-settings.ps1           # 原生設定合併寫入器 + AGENTS 索引寫入器
+│   │   └── sync-models.ps1              # 模型清單更新器（僅寫 local/models-cache.json）
+│   ├── eco/                             # 【納入 Git / 生態所有】由 sync-ecosystem.ps1 維護（唯讀消費）
+│   │   ├── mcp.json                     # 從生態庫拉取的中性 MCP 定義
+│   │   ├── rules/                       # 從生態庫拉取的預設領域規範
+│   │   ├── roles/                       # (Planned 1.1) 特定角色規範（不列入預設索引）
+│   │   └── skills/                      # 從生態庫拉取的共用技能（實體 Vendoring）
+│   ├── project/                         # 【納入 Git / 專案所有】團隊手寫業務資產（同步永不覆蓋）
+│   │   ├── rules/project-rules.md       # 本專案專屬業務架構規範
+│   │   ├── models.override.json         # (選配) 專案模型路由覆寫（最高優先級）
+│   │   └── skills/                      # 本專案專屬技能
+│   └── local/                           # 【.gitignore / 本機私密】本機私密與動態快取狀態
+│       ├── secrets.env                  # 純 KEY=VALUE 本機金鑰與端點
+│       ├── models-cache.json            # 本機遠端查詢快取的 /model 清單
+│       ├── render-state.json            # 欄位分權狀態檔（渲染狀態、指紋、受管聯結、活躍會話）
+│       ├── backup/                      # 同步前備份（依 <txId> 分目錄）
+│       ├── legacy-backup/               # 0.2.0 遷移時的舊檔與金鑰備份
+│       ├── migration-state.json         # 0.2.0 遷移進度追蹤與恢復狀態檔
+│       └── .sync.lock                   # 專案級互斥鎖（同步器／渲染器／啟動器共用）
+│
+├── .claude/                             # 【.gitignore】Claude 隔離運行殼（CLAUDE_CONFIG_DIR）
+│   ├── skills/                          # 受管 Junction：_eco/ → .codelk/eco/skills/、_project/ → .codelk/project/skills/
+│   ├── settings.json                    # apply-settings.ps1 渲染合併寫入
+│   ├── projects/                        # 本專案專屬 Session 對話歷史
+│   └── .claude.json                     # 本專案專屬快取與狀態
+│
+├── .codex/                              # 【.gitignore】Codex 隔離運行殼（CODEX_HOME）
+│   ├── skills/                          # 受管 Junction 投影
+│   ├── config.toml                      # apply-settings.ps1 轉譯合併寫入
+│   └── sessions/
+│
+└── .gemini/                             # 【.gitignore】Gemini 隔離運行殼（GEMINI_CLI_HOME）
+    ├── skills/                          # 受管 Junction 投影
+    ├── settings.json                    # apply-settings.ps1 轉譯寫入
+    └── tmp/
+```
+
+### 三庫之間的資料流
+
+```text
+Codelk-VS（機制）
+   │  seed-project.ps1 ──初始化──▶ Codelk-Project（骨架 + manifest.json）
+   │  sync-framework.ps1 ──通道1──▶ 更新 start-*.ps1、.codelk/bin/*
+   ▼
+Codelk-Ecosystem（策略）
+   │  sync-ecosystem.ps1 ──通道2──▶ 拉取至 .codelk/eco/（實體 Vendoring）
+   ▼
+Codelk-Project 的 .codelk/（SSOT）
+   │  apply-settings.ps1 ──渲染──▶ .claude/、.codex/、.gemini/ 三工具運行殼
+   ▼
+三個 CLI 工具（Claude Code / Codex CLI / Gemini CLI / VS Code）啟動並消費
+```
+
+
+### v9 術語對照（v9 原文 → 本母版 profile）
+
+| v9 原文 | 本母版 profile | 說明 |
+|---|---|---|
+| `Codelk-VS` / `Codelk-Ecosystem` / `Codelk-Project` | `framework` / `shared` / `project` | 僅角色命名不同；目錄形狀對應關係見 [STRUCTURE.md](STRUCTURE.md) |
+| `scripts/sync-ecosystem.ps1` | `scripts/sync-shared.ps1` | 通道 2：共用資產同步 |
+| `.codelk/eco/`、`_eco/` | 不設獨立資料夾 | 共用資產直接併入 `.codelk/` 同名目錄（見第三節） |
+| `.codelk/mcp.json` | `.codelk/settings/mcp.json` | 統一為工具中立設定 |
+
+
+---
+
+## 三、與 v9 的取捨：業務專案庫如何納入領域生態庫
+
+v9 以 `.codelk/eco/` 與 `.codelk/project/` 兩個獨立子資料夾區分「生態所有」與「專案所有」。本專案**不採用**獨立資料夾分法：
+
+- 本專案（業務專案庫）直接以 `.codelk/` 頂層目錄（`rules/`、`skills/`、`agents/`、`commands/`、`settings/mcp.json`）承載治理資產。
+- 未來若納入某個**領域生態庫**的資產，直接放進同名目錄（例：生態規則 → `.codelk/rules/`、技能 → `.codelk/skills/`、MCP → `.codelk/settings/mcp.json`），**不另開 `eco/` 之類的獨立資料夾**。
+- 來源區分改由 `.codelk/manifest.json` 追蹤（記錄每個檔案來自哪個生態庫與版本／Hash），同步器據此判斷哪些檔案受管、哪些是專案自有、衝突時如何處理。
+- 此做法與「`.codelk/` 對應 `.claude/` 慣例」一致，也相容 v9 的雙通道同步與 Hash 校驗機制；差別只在檔案落點，不在機制。
+
+---
+
+---
+
+## 四、設計原則速覽
+
+- **同名目錄分類**：根目錄 ＝ 專案／業務的；`.codelk/` ＝ 給代理（治理／消費）的。
+- **`.codelk/` 沿用 `.claude/` 目錄慣例**（`agents/`、`skills/`、`commands/`、`rules/` 等）作為專案 SSOT。
+- **三 profile 為功能語意命名**：`framework`（基礎設施）／`shared`（跨專案共用資產）／`project`（完整業務專案）；不沿用 v9 的專有名詞（對照見第二節「v9 術語對照」）。
+- **`docs/derivation.md` 放 `docs/` 根層**：不屬 `docs/framework/` 或 `docs/project/`，故派生時天然不隨任何 profile 帶走（僅母版可見），無須在 excludes 另寫黑名單。
+
+---
+
+### 刻意未建立
+1. **`.codelk/eco/`、`.codelk/project/`（v9 三分法的巢狀分層）**：**不設**。治理資產以 `.codelk/` 頂層目錄表達；未來共用資產直接納入同名目錄（詳見第三節）。
+2. **`.codelk/manifest.json`**：由 `seed-project.ps1` 初始化時生成（`role` 須為 `framework` 或派生後的 project）；母版階段手寫會破壞受管 Hash。
+3. **`start-*.ps1`、`.codelk/bin/*.ps1`、`scripts/*.ps1` 的內容**：均為 `# TODO` 註解佔位；正式內容待依 v9 實作填入。
+4. **`.claude/`、`.codex/`、`.gemini/` 運行殼子目錄**：僅最小合法佔位，不入庫；其餘由啟動器／`apply-settings.ps1` 寫入。
+5. **`.codelk/local/` 狀態檔**：`secrets.env`、`models-cache.json`、`render-state.json`、`.sync.lock`、`migration-state.json` 由執行期腳本建立。
+6. **`.codelk/rules/`、`.codelk/skills/`、`.codelk/roles/` 內容**：空目錄佔位；規則、技能、角色待實際需要時撰寫。
+7. **三庫另兩庫的實體倉庫**：v9 的 `Codelk-VS 1.0.0` 與 `Codelk-Ecosystem` 不在本目錄；對應本母版的 `framework`／`shared` profile，由 `export-role.ps1` 派生或他處建立（本機 `Codelk-VS` 仍 0.2.0）。
+
+### 待處置
+
+**接續路線圖（搬移後接續事項；完整版見 [plans/001-bootstrap-roadmap.md](plans/001-bootstrap-roadmap.md)）**
+
+1. **初始化與作者設定**：執行 `git init`，於 repo 層設定 `user.name "Chi-Jen.Liao"` 與 `user.email "cjen.liao@gmail.com"` 並完成首次提交。
+2. **遠端與日誌連結**：建立遠端倉庫（如 `https://github.com`）後，補齊 `CHANGELOG.md` 底部的 `[Unreleased]` 比較連結 URL。
+3. **核心腳本實作順序**：依序實作
+   `scripts/export-role.ps1`（依 [docs/derivation.md](docs/derivation.md) 7 條契約）
+   → `start-*.ps1` 與 `.codelk/bin/apply-settings.ps1`（本地三工具隔離運行）
+   → `seed-project.ps1`、`sync-framework.ps1`、`sync-shared.ps1`、`migrate-v02.ps1`、`sync-models.ps1`。
+4. **發布前整理（可選）**：切出第一個正式版（如 `v0.1.0`）前，將 `CHANGELOG.md` 中 `[Unreleased]` 的反覆過程條目合併為最終淨變化。
+
+> 現況備註：`scripts/*.ps1`、`start-*.ps1`、`.codelk/bin/*.ps1` 目前均為 `# TODO` 佔位。
+
+---
+
+## 五、相關文件
+
+| 文件 | 職責 |
+|---|---|
+| [STRUCTURE.md](STRUCTURE.md) | 目錄地圖、角色歸屬速查 |
+| [docs/derivation.md](docs/derivation.md) | 角色身分證與派生規則（Extraction & Hoisting） |
+| [role.json](role.json) | 機器可讀的 profile 定義（單一真實來源） |
+| [CHANGELOG.md](CHANGELOG.md) | 變更歷史（倒序，最新置頂） |
+| [AGENTS.md](AGENTS.md) | 給 AI 的規則入口（受控區塊由 `apply-settings.ps1` 生成） |
+| `E:\Codelk-Docs\ARCHITECTURE-v9.md` | 上游規格書（外部） |

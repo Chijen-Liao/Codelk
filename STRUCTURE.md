@@ -1,0 +1,122 @@
+# STRUCTURE.md — 專案檔案結構
+
+> 建立日期：2026-12-24
+> 定位：**母版（template）** — 一棵目錄樹同時涵蓋三庫（profile：`framework`／`shared`／`project`）所需的全部檔案位置；Git 分開版控，由 `scripts/export-role.ps1` 依 [role.json](role.json) 派生各庫。
+> 本文件＝**目錄地圖**。設計取捨見 [ARCHITECTURE.md](ARCHITECTURE.md)；派生契約見 [docs/derivation.md](docs/derivation.md)；變更歷史見 [CHANGELOG.md](CHANGELOG.md)。
+> 佈局原則：根目錄採常規專案佈局；`.codelk/` 沿用 Claude Code `.claude/` 目錄慣例。**同名目錄：根目錄＝專案／業務的；`.codelk/`＝給代理（治理／消費）的**。
+
+## 目錄樹
+
+```text
+Codelk/
+├── role.json                            # ★ 角色身分證（根目錄；三 profile 皆 owns）
+├── VERSION                              # 母版版本（framework／shared 派生時沿用並改寫）
+├── framework.json                       # 僅 framework 角色（v9 發行來源標記）
+├── .gitignore                           # 母版／shared／project 共用
+├── .gitattributes                       # 換行符統一（跨平台 Hash 一致）
+├── AGENTS.md                            # project：給 AI 的規則入口（含 CODELK:MANAGED 區塊）
+├── CLAUDE.md                            # project：Claude Code 薄包覆 @AGENTS.md
+├── GEMINI.md                            # project：Gemini CLI 薄包覆 @AGENTS.md
+├── README.md                            # 母版／project 說明（已填）
+├── ARCHITECTURE.md                      # 架構決策與取捨（ADR）
+├── STRUCTURE.md                         # 本文件（母版／project）
+├── CHANGELOG.md
+├── LICENSE                              # MIT 授權（已填）
+├── start-claude.ps1                     # `# TODO` 註解佔位（嚴禁嵌金鑰；內容待實作）
+├── start-codex.ps1
+├── start-gemini.ps1
+├── start-vs-code.ps1
+│
+├── src/                                 # project 業務原始碼（.gitkeep）
+├── tests/                               # project 測試（.gitkeep）
+├── scripts/                             # 可執行工具
+│   ├── export-role.ps1                  # ★ 母版派生器（僅 template 擁有；三 profile 均 excludes）
+│   ├── seed-project.ps1                 # framework 角色（佔位：# TODO）
+│   ├── sync-framework.ps1               # framework 角色（佔位）
+│   ├── sync-shared.ps1                  # framework 角色（佔位）
+│   ├── migrate-v02.ps1                  # framework 角色（佔位）
+│   └── optional/install-global.ps1      # framework 角色（佔位）
+├── config/                              # project（.gitkeep）
+├── assets/                              # project（.gitkeep）
+├── plans/                               # project（.gitkeep）
+├── data/                                # project：輸入（.gitignore 僅保留目錄結構）
+│   ├── raw/                             #   .gitkeep
+│   └── processed/                       #   .gitkeep
+├── output/                              # project：產出物（.gitkeep）
+├── reports/                             # project：報告（.gitkeep）
+│
+├── docs/                                # 文件
+│   ├── derivation.md                    # 母版專屬：角色身分證與派生規則（派生不帶走）
+│   ├── framework/                       # → framework 的 docs/（.gitkeep；hoist）
+│   └── project/                         # → project 的 docs/（.gitkeep；hoist）
+│
+├── templates/                           # 範本（依角色分層；派生時 hoist 至 templates/）
+│   ├── framework/                       #   → framework 的 templates/（初始化與骨架範本）
+│   │   ├── .gitignore                   #     framework 專用 .gitignore（rootMaps 落根，不進 templates/）
+│   │   ├── AGENTS.md.example
+│   │   ├── CLAUDE.md.example
+│   │   ├── GEMINI.md.example
+│   │   ├── README.md.example            #     framework 的 README（rootMaps 落根）
+│   │   ├── README-shared.md.example     #     shared 的 README（rootMaps 落根）
+│   │   ├── start-claude.ps1.example
+│   │   ├── start-codex.ps1.example
+│   │   ├── start-gemini.ps1.example
+│   │   ├── start-vs-code.ps1.example
+│   │   ├── .claude/settings.json.example
+│   │   ├── .codex/config.toml.example
+│   │   ├── .gemini/settings.json.example
+│   │   └── .codelk/                     #     .codelk 骨架範本（9 個 .example）
+│   │       ├── agents/example-agent.md.example
+│   │       ├── commands/example-command.md.example
+│   │       ├── local/{secrets.env,models-cache.json}.example
+│   │       ├── rules/{domain-rules,project-rules}.md.example
+│   │       ├── settings/{mcp.json,models.override.json}.example
+│   │       └── skills/example-skill/SKILL.md.example
+│   └── project/                         #   → project 的 templates/（業務文件範本）
+│       ├── docs/doc.md.example
+│       ├── plans/plan.md.example
+│       ├── reports/report.md.example
+│       └── tests/test-plan.md.example
+│
+├── .codelk/                             # 專案本地單一真實來源（SSOT，對應 .claude/ 慣例）
+│   ├── agents/                          # 代理定義（.gitkeep）
+│   ├── skills/                          # 技能（.gitkeep）
+│   ├── commands/                        # 自訂指令（.gitkeep）
+│   ├── rules/                           # 治理規則（.gitkeep）
+│   ├── roles/                           # ★ 角色規範（shared；1.1 audit-rules；.gitkeep）
+│   ├── docs/                            # 給代理看的治理文件（.gitkeep）
+│   ├── scripts/                         # 代理用腳本（.gitkeep）
+│   ├── settings/                        # 工具中立設定（SSOT）
+│   │   └── mcp.json                     #   MCP 定義（最小合法 JSON {}）
+│   ├── bin/                             # 【框架所有】框架腳本
+│   │   ├── apply-settings.ps1           #   # TODO 註解佔位
+│   │   └── sync-models.ps1              #   # TODO 註解佔位
+│   └── local/                           # 【.gitignore / 本機私密】
+│       └── backup/                      #   同步前備份
+│
+├── .claude/                             # 【.gitignore】Claude Code 隔離運行殼
+│   └── settings.json                    #   最小合法 JSON {}
+├── .codex/                              # 【.gitignore】Codex CLI 隔離運行殼
+│   └── config.toml                      #   註解佔位
+└── .gemini/                             # 【.gitignore】Gemini CLI 隔離運行殼
+    └── settings.json                    #   最小合法 JSON {}
+```
+
+> 派生時 hoist：`templates/framework/**`、`docs/framework/**`、`templates/project/**`、`docs/project/**` 各自剝離中間資料夾回到目標的 `templates/`／`docs/`；`rootMaps` 落根見 [docs/derivation.md](docs/derivation.md)。
+> `data/raw/`、`data/processed/`、`output/` 的 `.gitkeep` 由 `.gitignore` 反向規則保留入庫。
+
+## 角色歸屬速查
+
+| 路徑 | 歸屬 profile |
+|---|---|
+| `role.json`、`LICENSE`、`CHANGELOG.md`、`.gitattributes` | 三 profile 共有 |
+| `VERSION`、`framework.json`（僅 framework） | framework、shared |
+| `scripts/{seed-project,sync-framework,sync-shared,migrate-v02}.ps1`、`scripts/optional/` | framework |
+| `templates/framework/`、`docs/framework/` | framework |
+| `.codelk/{rules,roles,skills}/**`、`.codelk/settings/mcp.json`、`CLAUDE.md` | shared（project 亦可用同名目錄） |
+| `src/`、`tests/`、`scripts/`、`config/`、`assets/`、`docs/project/`、`plans/`、`data/`、`output/`、`reports/`、`templates/project/`、`.codelk/**`、`.claude/`、`.codex/`、`.gemini/`、`start-*.ps1`、`AGENTS.md`、`GEMINI.md` | project |
+| `scripts/export-role.ps1` | 僅母版（三 profile 均 excludes） |
+| `docs/derivation.md` | 僅母版（不屬 docs/framework 或 docs/project，派生天然不帶走） |
+| `STRUCTURE.md`、`ARCHITECTURE.md`、`README.md` | project（framework／shared 另有 rootMaps 落根版本） |
+
+> 權威定義以 [role.json](role.json) 為準；上表為速查，衝突時以 role.json 為準。

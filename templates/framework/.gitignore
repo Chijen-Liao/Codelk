@@ -1,0 +1,13 @@
+# framework 派生倉庫專用 .gitignore（派生時 hoist 至 framework 根目錄）
+# 以 `dir/*` + `!*.example` 寫法，避免本檔在母版子目錄中生效時連範本檔一併忽略
+/.codelk/local/*
+!/.codelk/local/*.example
+/.claude/*
+!/.claude/*.example
+/.codex/*
+!/.codex/*.example
+/.gemini/*
+!/.gemini/*.example
+*.bak
+*.tmp
+dist/

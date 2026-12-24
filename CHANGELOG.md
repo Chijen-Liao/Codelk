@@ -1,0 +1,43 @@
+# Changelog
+
+本專案採用 [Keep a Changelog](https://keepachangelog.com/) 風格，版本號採語意化版本。
+變更紀錄依時間倒序排列，最新變更置頂。
+
+## [Unreleased]
+
+### Changed
+- **新增 `.gitattributes` 統一換行符**：根目錄 `.gitattributes`（`* text=auto eol=lf`，`.ps1/.bat/.cmd` 為 CRLF、`.sh/.md/.json/.toml/.yml/.yaml` 為 LF），避免跨平台換行符差異破壞檔案 SHA-256 Hash，確保同步 Hash 一致；同步加入 `role.json` 三 profile 的 `owns` 與 `STRUCTURE.md` 目錄樹／角色歸屬表。
+- **修正 `templates/framework/.gitignore` 誤擋範本檔**：該檔位於子目錄時，原本的 `/.claude/`、`/.codelk/local/` 等根錨定規則會以 `templates/framework/` 為基準，導致 5 個 `.example` 範本被忽略；改為 `dir/*` 搭配 `!*.example` 反向規則（派生至 framework 根目錄後排除效果不變）。
+- **清理 `AGENTS.md` 舊目錄殘留**：移除 v9 三分法（`.codelk/eco/rules/`、`.codelk/project/rules/` 等巢狀分層）的過時敘述，改為 `.codelk/` 沿用 `.claude/` 慣例、共用與專案資產並存並由 `.codelk/manifest.json` 追蹤；同步更新 `templates/framework/AGENTS.md.example`；`README.md`「目前狀態」移除「尚未 `git init`」的敘述。
+- **補上 `README.md` 與 `LICENSE` 內容**：README 說明母版定位、三個 profile 與文件導覽；LICENSE 採用 MIT（Copyright (c) 2026 Chi-Jen.Liao <cjen.liao@gmail.com>）。
+- **`.gitignore` 根錨定修正**：根與 `templates/framework/.gitignore` 的 `.claude/`、`.codex/`、`.gemini/`、`.codelk/local/` 改為 `/.claude/`、`/.codex/`、`/.gemini/`、`/.codelk/local/`（避免深層匹配誤擋 `templates/` 內 `.example`）；根 `.gitignore` 補 `dist/`；`role.json` 的 `name` 統一為 `Codelk`；刪除 `.codelk/bin/.gitkeep`。
+- **文件拆分**：`STRUCTURE.md` 瘦身為目錄地圖；新增 `ARCHITECTURE.md`（ADR／設計取捨）與 `docs/derivation.md`（派生契約）；歷史紀錄移入 `CHANGELOG.md`；刪除逐檔狀態表；`project.owns` 加入 `ARCHITECTURE.md`。
+- **同步 `role.json` 範例與 rootMaps**：`role.json` 新增 `rootMaps`（framework：`.gitignore`／`README.md`；shared：`.gitignore`／`README.md`）；第三節 JSON 區塊改為與實檔同步；派生規則新增第 6 條根目錄落點規則。
+- **`start-*.ps1`、`.codelk/bin/*.ps1` 改為 `# TODO` 註解佔位**（原 0 bytes）；變更紀錄標題下加註「依時間倒序排列，最新變更置頂」。
+- **轉為母版（template）佈局**：新增 `role.json`（codelk-role.v1，三角色 profiles：framework／shared／project）、`scripts/export-role.ps1`（佔位）、framework 腳本 5 支佔位、`VERSION`、`framework.json`、`.codelk/roles/`、`docs/{framework,project}/`；`templates/` 拆為 `templates/framework/`（含 4 支 `start-*.ps1.example`、3 支設定範本、`AGENTS/CLAUDE/GEMINI.md.example`、README 範本、framework 專用 `.gitignore`、原有 9 個 `.codelk` 範本）與 `templates/project/`（4 個業務文件範本）。
+- **`.gitignore` 修正**：`!templates/**` 改為精準的 `!*.example`（避免範本目錄內暫存檔被強制放行）；`.vscode/*` 補團隊設定白名單（`settings.json`、`tasks.json`、`launch.json`、`extensions.json`），與 `start-vs-code.ps1` 協作預留。
+- **`.gitignore` 補通用暫存排除**：作業系統暫存（`.DS_Store`、`Thumbs.db`、`Desktop.ini`）、Python（`__pycache__/`、`.venv/` 等）、Node（`node_modules/`）、編輯器（`.vscode/`、`.idea/`、`*.swp`）；因尚未選定專案語言，先全部預留。
+- **`.gitignore` 加反向規則**：`!templates/**`、`!templates/**/*.example`，避免範本檔（如未來 `config.local.json.example`）被 `*.local.*` 等規則誤擋。
+- **新增 `CHANGELOG.md`**（Keep a Changelog 骨架）與 **`LICENSE`**（空檔待填；私有可省略，開源／對外發布前必填）。
+- **不新增 `CONSTITUTION.md`**（採納第三方建議）：避免與 `AGENTS.md`（AI 規則入口）、`STRUCTURE.md`（架構規範）、`.codelk/rules/`（規則本文）重疊；核心紅線應作為 `AGENTS.md` 的置頂區塊，或放 `.codelk/rules/00-constitution.md` 並由 `AGENTS.md` 索引，以維持 SSOT。
+- **建立 `templates/` 下 `.example` 範本**（鏡像目標路徑，13 個）：`.codelk/{agents,commands,local,rules,settings,skills}` 下 9 個，加上 `docs/doc.md.example`、`plans/plan.md.example`、`reports/report.md.example`、`tests/test-plan.md.example`；移除 `templates/.gitkeep`。不設 `templates/.codelk/project/`（與「不設 project/ 獨立資料夾」的決定一致）。
+- **新增根目錄 `templates/`（`.gitkeep`）**：專案範本目錄（檔案／文件／程式碼模板）；與 `Codelk-VS` 的 `templates/`（框架播種範本）同名不同層，本專案的為專案自有範本。
+- **移除 `eco/` 命名調整**：本專案不設 `eco/` 或同義的獨立資料夾；v9 版圖依原文保留 `eco/` 命名，僅作藍圖對照。本專案的納入方式見第五節。
+- **新增空檔佔位**：根目錄 `start-claude.ps1`、`start-codex.ps1`、`start-gemini.ps1`、`start-vs-code.ps1`，以及 `.codelk/bin/apply-settings.ps1`、`.codelk/bin/sync-models.ps1`（0 bytes，待實作填入）；並繪入目錄樹與狀態表。
+- **術語調整**：「播種器／播種」改為「初始化器／初始化生成」。
+- **加入 v9 完整體系版圖（三庫全貌）與資料流**：一張圖涵蓋 v9 三庫原文命名（`Codelk-VS`、`Codelk-Ecosystem`、`Codelk-Project`），並補「v9 術語對照」與「母版 vs v9 對照表」。
+- **佔位檔改為最小合法內容**：`.codelk/settings/mcp.json`、`.claude/settings.json`、`.gemini/settings.json` 由 0 bytes 改為 `{}`，`.codex/config.toml` 改為單行註解。
+- **新增 `.codelk/settings/mcp.json`**：工具中立的設定 SSOT，由 `apply-settings.ps1` 統一轉譯派發給三個運行殼。
+- **新增根目錄 `README.md`（0 bytes）**：給人類開發者的快速上手指南；與 `STRUCTURE.md`（架構規範）、`AGENTS.md`（給 AI 的規則）職責分離。
+- **`.codelk/plans/` 移至根目錄 `plans/`**：計畫屬專案層級文件，不放進代理專用區。
+- **移除 `.codelk/memories/`**：決策記憶屬專案層級，歸根目錄 `docs/`；`.codelk/` 不重複。
+- **保留 `.codelk/docs/`、`.codelk/scripts/`**：與根目錄同名，但依「根目錄＝專案的、`.codelk/`＝給代理的」區分。
+- **刪除 `knowledge/`**：非通用專案目錄，屬 Codelk-Lattice 知識管線專屬。
+- **`data/` 改為 `data/raw/` + `data/processed/`，並新增 `output/`**：輸入（原始／中間）與輸出分離；實際內容由 `.gitignore` 排除，只保留目錄結構入庫。
+- **`report/` → `reports/`**：改為複數，與 `Codelk-Lattice` 的 `reports/` 慣例一致。
+- **`.codelk/` 由 v9 三分法改為 `.claude/` 慣例佈局**：`agents/`、`skills/`、`commands/`、`rules/`、`docs/`、`scripts/`、`bin/`、`local/`；不設 `eco/`、`project/` 等巢狀分層名稱。
+
+<!-- 版本比較連結：初始化 Git 遠端後填入實際 URL，格式如下（發布 vX.Y.Z 時同步新增對應連結）
+[Unreleased]: https://<host>/<owner>/<repo>/compare/vX.Y.Z...HEAD
+-->
+

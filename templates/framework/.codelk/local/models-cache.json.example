@@ -1,0 +1,10 @@
+{
+  "$schema": "https://example.invalid/codelk/models-cache.schema.json",
+  "updatedAt": "",
+  "source": "",
+  "models": {
+    "claude": [],
+    "codex": [],
+    "gemini": []
+  }
+}

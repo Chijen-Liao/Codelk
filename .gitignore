@@ -1,0 +1,53 @@
+# 機密與本機環境
+.env
+.env.*
+*.local.*
+secrets/
+
+# Codelk 專案本地私密與動態狀態（不入庫；根錨定，避免誤擋 templates/ 下同名路徑的 .example）
+/.codelk/local/
+
+# 三工具隔離運行殼（由啟動器 / apply-settings.ps1 於執行期產生；根錨定）
+/.claude/
+/.codex/
+/.gemini/
+
+# 原始資料與產出物（只保留目錄結構）
+data/raw/*
+!data/raw/.gitkeep
+data/processed/*
+!data/processed/.gitkeep
+output/*
+!output/.gitkeep
+
+# 備份與暫存／打包產物
+*.bak
+*.tmp
+dist/
+
+# 範本檔一律保留（即使檔名含 .local. 或 .env 等字樣）
+# 僅放行 .example 後綴；templates/ 目錄本身不忽略，無須 !templates/**
+!*.example
+
+# 作業系統暫存檔
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# 通用快取／依賴（依實際語言取用；目前本專案尚未選定語言，先預留）
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+# Node
+node_modules/
+npm-debug.log*
+# 編輯器
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+.idea/
+*.swp
