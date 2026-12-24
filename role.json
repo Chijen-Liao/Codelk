@@ -17,7 +17,8 @@
         "scripts/migrate-v02.ps1",
         "scripts/optional/install-global.ps1",
         "templates/framework/**",
-        "docs/framework/**"
+        "docs/framework/**",
+        ".codelk/bin/**"
       ],
       "excludes": [
         "scripts/export-role.ps1",
@@ -29,7 +30,15 @@
         "config/",
         "assets/",
         "tests/",
-        ".codelk/",
+        ".codelk/agents/",
+        ".codelk/commands/",
+        ".codelk/rules/",
+        ".codelk/roles/",
+        ".codelk/skills/",
+        ".codelk/settings/",
+        ".codelk/docs/",
+        ".codelk/scripts/",
+        ".codelk/local/",
         ".claude/",
         ".codex/",
         ".gemini/",

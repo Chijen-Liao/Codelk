@@ -88,7 +88,8 @@ Codelk/
 │   ├── scripts/                         # 代理用腳本（.gitkeep）
 │   ├── settings/                        # 工具中立設定（SSOT）
 │   │   └── mcp.json                     #   MCP 定義（最小合法 JSON {}）
-│   ├── bin/                             # 【框架所有】框架腳本
+│   ├── bin/                             # 【框架所有】框架腳本（framework profile 直接 owns 實體）
+│   │   ├── codelk-common.ps1            #   共用函式庫（鎖、狀態、Hash、原子寫入、會話）
 │   │   ├── apply-settings.ps1           #   # TODO 註解佔位
 │   │   └── sync-models.ps1              #   # TODO 註解佔位
 │   └── local/                           # 【.gitignore / 本機私密】
@@ -113,6 +114,7 @@ Codelk/
 | `VERSION`、`framework.json`（僅 framework） | framework、shared |
 | `scripts/{seed-project,sync-framework,sync-shared,migrate-v02}.ps1`、`scripts/optional/` | framework |
 | `templates/framework/`、`docs/framework/` | framework |
+| `.codelk/bin/**`（`codelk-common.ps1`、`apply-settings.ps1`、`sync-models.ps1`） | framework（實體檔；同步由 `sync-framework.ps1` 維護） |
 | `.codelk/{rules,roles,skills}/**`、`.codelk/settings/mcp.json`、`CLAUDE.md` | shared（project 亦可用同名目錄） |
 | `src/`、`tests/`、`scripts/`、`config/`、`assets/`、`docs/project/`、`plans/`、`data/`、`output/`、`reports/`、`templates/project/`、`.codelk/**`、`.claude/`、`.codex/`、`.gemini/`、`start-*.ps1`、`AGENTS.md`、`GEMINI.md` | project |
 | `scripts/export-role.ps1` | 僅母版（三 profile 均 excludes） |

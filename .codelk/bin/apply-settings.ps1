@@ -32,12 +32,12 @@ $ErrorActionPreference = 'Stop'
 
 $script:Utf8NoBom = [System.Text.UTF8Encoding]::new($false)
 $script:ExitCode = 0
-$script:AcquiredLock = $false
 $script:LockPath = ''
 $script:Root = ''
-$script:RendererVersion = '1.0.0'
 $script:Warnings = New-Object System.Collections.ArrayList
 $script:PlaceholderPattern = '\$\{([A-Za-z_][A-Za-z0-9_]*)\}'
+
+. ([System.IO.Path]::Combine($PSScriptRoot, 'codelk-common.ps1'))
 
 function Add-Warn {
     param([string]$Message)
@@ -49,271 +49,27 @@ function Stop-Apply {
     throw $Message
 }
 
-function Get-Prop {
-    param(
-        [object]$Object,
-        [string]$Name
-    )
-    if ($null -eq $Object) { return $null }
-    $p = $Object.PSObject.Properties[$Name]
-    if ($null -eq $p) { return $null }
-    return $p.Value
-}
 
-function Set-Prop {
-    param(
-        [object]$Object,
-        [string]$Name,
-        [object]$Value
-    )
-    [void]$Object.PSObject.Properties.Remove($Name)
-    $Object | Add-Member -MemberType NoteProperty -Name $Name -Value $Value -Force
-}
 
-function Read-Text {
-    param([string]$Path)
-    return [System.IO.File]::ReadAllText($Path, $script:Utf8NoBom)
-}
 
-function Write-TextAtomic {
-    param(
-        [string]$Path,
-        [string]$Content
-    )
-    $dir = [System.IO.Path]::GetDirectoryName($Path)
-    if (-not [string]::IsNullOrEmpty($dir) -and -not [System.IO.Directory]::Exists($dir)) {
-        [void][System.IO.Directory]::CreateDirectory($dir)
-    }
-    $tmp = [System.IO.Path]::Combine($dir, ('.' + [System.IO.Path]::GetFileName($Path) + '.tmp.' + $PID))
-    [System.IO.File]::WriteAllText($tmp, $Content, $script:Utf8NoBom)
-    try {
-        if ([System.IO.File]::Exists($Path)) {
-            # File.Replace 需要非空備份路徑（.NET Framework 不接受 null）；替換後立即刪除備份
-            $bak = [System.IO.Path]::Combine($dir, ('.' + [System.IO.Path]::GetFileName($Path) + '.replace.' + $PID))
-            [System.IO.File]::Replace($tmp, $Path, $bak)
-            if ([System.IO.File]::Exists($bak)) {
-                [System.IO.File]::Delete($bak)
-            }
-        } else {
-            [System.IO.File]::Move($tmp, $Path)
-        }
-    } catch {
-        if ([System.IO.File]::Exists($tmp)) {
-            [System.IO.File]::Delete($tmp)
-        }
-        throw
-    }
-}
 
-function Get-Sha256Hex {
-    param([string]$Text)
-    $sha = [System.Security.Cryptography.SHA256]::Create()
-    try {
-        $bytes = $script:Utf8NoBom.GetBytes($Text)
-        $hash = $sha.ComputeHash($bytes)
-        return ([System.BitConverter]::ToString($hash) -replace '-', '').ToLowerInvariant()
-    } finally {
-        $sha.Dispose()
-    }
-}
 
-function Get-FileSha256 {
-    param([string]$Path)
-    $sha = [System.Security.Cryptography.SHA256]::Create()
-    try {
-        $bytes = [System.IO.File]::ReadAllBytes($Path)
-        $hash = $sha.ComputeHash($bytes)
-        return ([System.BitConverter]::ToString($hash) -replace '-', '').ToLowerInvariant()
-    } finally {
-        $sha.Dispose()
-    }
-}
 
-function ConvertTo-IsoUtc {
-    param([datetime]$Time)
-    return $Time.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
-}
 
-function Get-IsoString {
-    # PS 7 的 ConvertFrom-Json 會把 ISO 日期字串轉成 DateTime；統一正規化為 UTC ISO 字串
-    param([object]$Value)
-    if ($null -eq $Value) { return '' }
-    if ($Value -is [datetime]) {
-        return (ConvertTo-IsoUtc -Time ([datetime]$Value))
-    }
-    if ($Value -is [datetimeoffset]) {
-        return ([datetimeoffset]$Value).UtcDateTime.ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
-    }
-    return [string]$Value
-}
 
-function Get-ProcessStartIso {
-    param([int]$ProcessId)
-    $proc = $null
-    try {
-        $proc = Get-Process -Id $ProcessId -ErrorAction SilentlyContinue
-    } catch {
-        return $null
-    }
-    if ($null -eq $proc) { return $null }
-    try {
-        return ConvertTo-IsoUtc -Time $proc.StartTime
-    } catch {
-        return $null
-    }
-}
 
-function Test-ProcessAlive {
-    param(
-        [object]$ProcessId,
-        [string]$StartIso
-    )
-    if ($null -eq $ProcessId) { return $false }
-    $idNum = 0
-    if (-not [int]::TryParse([string]$ProcessId, [ref]$idNum)) { return $false }
-    $actual = Get-ProcessStartIso -ProcessId $idNum
-    if ($null -eq $actual) { return $false }
-    if ([string]::IsNullOrWhiteSpace($StartIso)) { return $true }
-    return ($actual -eq $StartIso)
-}
 
 # ---------------------------------------------------------------------------
 # 專案級互斥鎖
 # ---------------------------------------------------------------------------
-function Enter-CodelkLock {
-    param([string]$Path, [string]$Operation)
-    $dir = [System.IO.Path]::GetDirectoryName($Path)
-    if (-not [System.IO.Directory]::Exists($dir)) {
-        [void][System.IO.Directory]::CreateDirectory($dir)
-    }
-    $deadline = (Get-Date).AddSeconds(2)
-    while ($true) {
-        if ([System.IO.File]::Exists($Path)) {
-            $holderPid = $null
-            $holderStart = ''
-            $holderOp = '?'
-            $parsed = $false
-            try {
-                $doc = (Read-Text -Path $Path) | ConvertFrom-Json
-                $holderPid = Get-Prop -Object $doc -Name 'pid'
-                $holderStart = Get-IsoString -Value (Get-Prop -Object $doc -Name 'processStartTime')
-                $holderOp = [string](Get-Prop -Object $doc -Name 'operation')
-                $parsed = $true
-            } catch {
-                $parsed = $false
-            }
-            if ($parsed -and (Test-ProcessAlive -ProcessId $holderPid -StartIso $holderStart)) {
-                if ((Get-Date) -ge $deadline) {
-                    Stop-Apply ("取得鎖逾時：目前由 {0}（pid {1}）持有，請稍後再試。" -f $holderOp, $holderPid)
-                }
-                Start-Sleep -Milliseconds 200
-                continue
-            }
-            # 陳舊或損壞的鎖：回收
-            try {
-                [System.IO.File]::Delete($Path)
-            } catch {
-                # 可能已被其他進程移除；下一輪重試
-            }
-            continue
-        }
-        $payload = [ordered]@{
-            pid              = $PID
-            processStartTime = (Get-ProcessStartIso -ProcessId $PID)
-            operation        = $Operation
-            acquiredAt       = (ConvertTo-IsoUtc -Time (Get-Date))
-        } | ConvertTo-Json -Depth 4
-        $tmp = [System.IO.Path]::Combine($dir, ('.sync.lock.tmp.' + $PID))
-        [System.IO.File]::WriteAllText($tmp, ($payload -replace "`r`n", "`n"), $script:Utf8NoBom)
-        try {
-            [System.IO.File]::Move($tmp, $Path)
-            $script:AcquiredLock = $true
-            return
-        } catch {
-            if ([System.IO.File]::Exists($tmp)) {
-                [System.IO.File]::Delete($tmp)
-            }
-            Start-Sleep -Milliseconds 50
-        }
-    }
-}
 
-function Exit-CodelkLock {
-    if ($script:AcquiredLock -and [System.IO.File]::Exists($script:LockPath)) {
-        try {
-            [System.IO.File]::Delete($script:LockPath)
-        } catch {
-            # 忽略釋放失敗
-        }
-    }
-    $script:AcquiredLock = $false
-}
 
 # ---------------------------------------------------------------------------
 # render-state.json
 # ---------------------------------------------------------------------------
-function Get-StatePath {
-    return [System.IO.Path]::Combine([System.IO.Path]::Combine([System.IO.Path]::Combine($script:Root, '.codelk'), 'local'), 'render-state.json')
-}
 
-function Read-RenderState {
-    $path = Get-StatePath
-    if (-not [System.IO.File]::Exists($path)) {
-        return [pscustomobject]@{}
-    }
-    $text = Read-Text -Path $path
-    if ([string]::IsNullOrWhiteSpace($text)) {
-        return [pscustomobject]@{}
-    }
-    $doc = $text | ConvertFrom-Json
-    if ($null -eq $doc) {
-        return [pscustomobject]@{}
-    }
-    # 正規化 activeSessions 的 processStartTime，避免 PS 7 的 DateTime 轉換造成格式漂移
-    $sessions = Get-Prop -Object $doc -Name 'activeSessions'
-    if ($null -ne $sessions) {
-        foreach ($s in @($sessions)) {
-            $raw = Get-Prop -Object $s -Name 'processStartTime'
-            if ($null -ne $raw -and -not ($raw -is [string])) {
-                Set-Prop -Object $s -Name 'processStartTime' -Value (Get-IsoString -Value $raw)
-            }
-        }
-    }
-    return $doc
-}
 
-function Write-RenderState {
-    param([object]$State)
-    $json = $State | ConvertTo-Json -Depth 12
-    $json = $json -replace "`r`n", "`n"
-    if (-not $json.EndsWith("`n")) { $json = $json + "`n" }
-    Write-TextAtomic -Path (Get-StatePath) -Content $json
-}
 
-function Get-LiveActiveSessions {
-    param([object]$State)
-    $sessions = Get-Prop -Object $State -Name 'activeSessions'
-    if ($null -eq $sessions) { return @() }
-
-    $live = New-Object System.Collections.ArrayList
-    $kept = New-Object System.Collections.ArrayList
-    $removed = 0
-    foreach ($s in @($sessions)) {
-        $spid = Get-Prop -Object $s -Name 'pid'
-        $sstart = Get-IsoString -Value (Get-Prop -Object $s -Name 'processStartTime')
-        if (Test-ProcessAlive -ProcessId $spid -StartIso $sstart) {
-            [void]$live.Add($s)
-            [void]$kept.Add($s)
-        } else {
-            $removed++
-        }
-    }
-    if ($removed -gt 0) {
-        Set-Prop -Object $State -Name 'activeSessions' -Value ([object[]]$kept.ToArray())
-        Write-RenderState -State $State
-    }
-    return @($live.ToArray())
-}
 
 # ---------------------------------------------------------------------------
 # AGENTS.md 受控區塊
@@ -321,21 +77,6 @@ function Get-LiveActiveSessions {
 $script:ManagedStart = '<!-- CODELK:MANAGED:START -->'
 $script:ManagedEnd = '<!-- CODELK:MANAGED:END -->'
 
-function Get-RuleFiles {
-    $rulesDir = [System.IO.Path]::Combine([System.IO.Path]::Combine($script:Root, '.codelk'), 'rules')
-    if (-not [System.IO.Directory]::Exists($rulesDir)) {
-        return @()
-    }
-    $files = [System.IO.Directory]::GetFiles($rulesDir)
-    $rel = New-Object System.Collections.ArrayList
-    foreach ($f in $files) {
-        $name = [System.IO.Path]::GetFileName($f)
-        if ($name.EndsWith('.md', [System.StringComparison]::OrdinalIgnoreCase)) {
-            [void]$rel.Add(('.codelk/rules/' + $name))
-        }
-    }
-    return @($rel.ToArray() | Sort-Object)
-}
 
 function Build-ManagedBlock {
     param([string[]]$RuleFiles)
