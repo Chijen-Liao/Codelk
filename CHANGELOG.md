@@ -6,6 +6,7 @@
 ## [Unreleased]
 
 ### Added
+- **實作 `scripts/sync-framework.ps1`（通道 1：基礎設施同步器）**：驗證上游 `role = framework`、目標 `role = project`／`shared`（拒絕 template）；取目標 `.sync.lock` 並檢查存活 `activeSessions`；無變更短路（版本與全部受管檔 Hash 一致 → `UP-TO-DATE`，不備份不改 manifest）；全量衝突預檢（`Local Modified`／`Untracked Collision`／`Local Deleted`／`Upstream Removed + Local Modified`），有衝突且未以 `-Force <relPath>`／`-ForceAll` 覆寫即列出全部衝突並中止、磁碟不動；通過後備份至 `.codelk/local/backup/<txId>/`（保留最近 5 次）、逐檔 `.codelk.tmp` 驗雜湊後原子替換或刪除、原子更新 `manifest.json` 的 `framework` 區塊；dot-source `.codelk/bin/codelk-common.ps1`。
 - **實作 `scripts/seed-project.ps1`（專案初始化器）**：驗證上游 `role = framework` 並讀取 `VERSION`；目標目錄非空需 `-Force`；建立業務專案目錄骨架與 `.gitkeep`；鏡像 framework `templates/`（剝除 `.example`，排除 `README.md.example`／`README-shared.md.example`／`.gitignore`／`gitignore.project.example`）；複製實體機制檔 `start-*.ps1` 與 `.codelk/bin/*.ps1`；生成專案 `role.json`（`"role": "project"`）與 `.codelk/manifest.json`（`codelk-manifest.v1`，`framework` 區塊含 7 個受管檔 SHA-256、空 `shared` 區塊）；取鎖後以 `-LockHeld` 呼叫 `apply-settings.ps1` 完成首次渲染。
 - **新增 `templates/framework/gitignore.project.example`**：與母版根 `.gitignore` 同步（保留 `/.codelk/local/`、`/.claude/`、`/.codex/`、`/.gemini/` 根錨定與 `data/`／`output/` 的 `.gitkeep` 反向規則），由 `seed-project.ps1` 落為專案根 `.gitignore`；`STRUCTURE.md` 目錄樹同步註記。
 - **修正 `apply-settings.ps1` 空 `secrets.env` 崩潰**：`Get-SecretsKeys` 以 `, $keys` 回傳 HashSet（避免 PowerShell 將空集合展開為 `$null`），`Get-MissingPlaceholders` 加 null 防護；無任何有效鍵時不再拋出「不能對值為 Null 的表達式調用方法」。
