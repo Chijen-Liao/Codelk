@@ -64,7 +64,7 @@
 - 依 `.codelk/rules/powershell-standards.md` 寫 `.ps1`／`.ps1.example`（UTF-8 with BOM + LF、`#Requires -Version 5.1`、禁用 `Get-Content`／`Set-Content`／`Out-File`、外部檔 UTF-8 無 BOM、`-LiteralPath`、CLI shim 規則）。
 - 依 `.codelk/rules/file-naming.md` 命名新文件：入口文件全大寫＝人讀；全小寫 kebab-case＝代理讀；`AGENTS.md`／`CLAUDE.md`／`GEMINI.md`／`SKILL.md` 例外維持全大寫。
 - 發版前依 `.codelk/rules/git-tag-policy.md`：只在發佈版本時打 annotated tag（`vX.Y.Z`），日常變更留在 `[Unreleased]`。
-- **規範的 canonical 與落點**：`file-naming.md`、`git-tag-policy.md` 等「每次任務必讀」的短規範放 `.codelk/rules/`（`apply-settings` 會自動索引），並同步 `templates/framework/.codelk/rules/*.example`；`seed-project` 會把模板建立的 `.codelk/settings/mcp.json`、`.codelk/rules/file-naming.md`、`.codelk/rules/git-tag-policy.md` 記入 `manifest.shared.hashes`，首次 `sync-shared` 不會誤報 `Untracked Collision`。
+- **規範的 canonical 與落點**：`powershell-standards.md`、`file-naming.md`、`git-tag-policy.md` 等「每次任務必讀」的短規範放 `.codelk/rules/`（`apply-settings` 會自動索引），並同步 `templates/framework/.codelk/rules/*.example`；`seed-project` 會把模板建立的 `.codelk/settings/mcp.json`、`.codelk/rules/file-naming.md`、`.codelk/rules/git-tag-policy.md`、`.codelk/rules/powershell-standards.md` 記入 `manifest.shared.hashes`，首次 `sync-shared` 不會誤報 `Untracked Collision`。
 - 新增母版專屬文件放 `docs/` 根層（不屬任何 profile 的 owns，自然不會被帶走）；要隨派生走的放 `docs/framework/` 或 `docs/project/` 並確認 `role.json` 的 owns。
 - 改了母版 `AGENTS.md`／`templates/framework/AGENTS.md.example` 的規則索引時，兩份一起改（母版不會自動渲染）。
 - 新增或移除 `templates/framework/**` 下的檔案時要留意：`seed-project.ps1` 會把 `templates/` 全部剝 `.example` 落至新專案（排除 `README*.example`、`.gitignore`、`gitignore.project.example`）；不要把不該進新專案的檔案放進去。
@@ -153,7 +153,8 @@ git push origin vX.Y.Z      # 若建立了 tag
 
 ## 已知缺口（待決）
 
-- **播種出的專案不含 `.codelk/scripts/lint-ps.ps1` 與 `.codelk/rules/powershell-standards.md`**：`seed-project.ps1` 只複製 `templates/framework/`；這兩份在母版根層（`.codelk/scripts/` 屬 project、`.codelk/rules/` 屬 shared）。新專案要透過 `sync-shared` 才拿到 `powershell-standards.md`，`lint-ps.ps1` 不會自動帶入。**已先把 `templates/framework/AGENTS.md.example` 的規則改為條件式**（「若專案內存在 `.codelk/rules/powershell-standards.md`／`.codelk/scripts/lint-ps.ps1` 才讀／才跑」），避免指向不存在的檔；若希望新專案內建這兩份，需決定 canonical 放哪（加進 `templates/framework/.codelk/` 或調整 framework 的 owns），這是後續選項。
+- **播種出的專案不含 `.codelk/scripts/lint-ps.ps1`**：`seed-project.ps1` 只複製 `templates/framework/`；`lint-ps.ps1` 在母版根層（`.codelk/scripts/` 屬 project），不會隨播種自動帶入。`AGENTS.md.example` 的規則已改為條件式（若存在 `.codelk/scripts/lint-ps.ps1` 才要求執行），所以新專案不會被要求跑不存在的檢查；若希望新專案內建，需把它放進 `templates/framework/.codelk/scripts/`（或調整 framework 的 owns）。
+- **`.codelk/rules/powershell-standards.md` 已放入模板**（`templates/framework/.codelk/rules/powershell-standards.md.example`），新播種專案會內建；`seed-project` 也把它記入 `manifest.shared.hashes`。
 - **手動一致的兩份 project USER-GUIDE 已對齊**：`docs/project/USER-GUIDE.md` 與 `templates/framework/docs/USER-GUIDE.md.example` 目前內容完全相同（`diff` 無差異），兩處各自說明來源；改動時仍需一起改（見上面「重複檔」表）。
 - **母版 `AGENTS.md` 的規則索引手動維護**：因 `apply-settings.ps1` 不在母版執行，受控區塊維持占位；這是設計取捨，不要嘗試繞過母版防護。
 - **框架派生的 `AGENTS.md`／`.codelk/rules/**`**：已納入 framework owns（讓改 `.ps1` 的代理能看到規則）；`sync-framework` 受管檔仍只同步 `start-*.ps1` 與 `.codelk/bin/*.ps1`，所以既有專案的 `AGENTS.md` 由專案自行維護，不會被同步覆寫。

@@ -90,7 +90,7 @@ pwsh -NoProfile -File dist/framework/scripts/seed-project.ps1 -TargetDir E:\MyPr
 ```text
 Target     : E:\MyProject
 Framework  : E:\Codelk\dist\framework (v0.1.0)
-Templates  : 22
+Templates  : 23
 Managed    : 7 file(s)
 Manifest   : .codelk/manifest.json (tx-20261225-ab12)
 Render     : OK
@@ -147,7 +147,7 @@ pwsh -NoProfile -File start-claude.ps1 -p "Reply with exactly OK"
   模型清單用 `.codelk/bin/sync-models.ps1`）。
 - 要接 shared：在 framework 倉庫執行
   `pwsh -NoProfile -File scripts/sync-shared.ps1 -ProjectDir E:\MyProject -SharedDir <shared>`。
-  `seed-project` 已把模板建立的共享檔（`mcp.json`、`file-naming.md`、`git-tag-policy.md`）記入 `manifest.shared.hashes`，首次同步不會誤報 `Untracked Collision`；若內容與 shared 不同則依一般衝突規則處理（`-Force <relPath>` 可覆寫）。
+  `seed-project` 已把模板建立的共享檔（`mcp.json`、`file-naming.md`、`git-tag-policy.md`、`powershell-standards.md`）記入 `manifest.shared.hashes`，首次同步不會誤報 `Untracked Collision`；若內容與 shared 不同則依一般衝突規則處理（`-Force <relPath>` 可覆寫）。
 - 母版更新後：重新派生 framework，再在 framework 倉庫執行
   `pwsh -NoProfile -File scripts/sync-framework.ps1 -ProjectDir E:\MyProject`。
 - 其他工具：`scripts/optional/install-global.ps1 -Preview`（可選全域設定）、

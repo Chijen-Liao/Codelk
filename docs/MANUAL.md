@@ -264,11 +264,11 @@ pwsh -NoProfile -File <framework>\scripts\seed-project.ps1 -TargetDir <path> [-F
 
 1. 驗證上游 `role = framework`、讀取 `VERSION` 作為基準版本。
 2. 建立標準骨架目錄（`src`、`tests`、`scripts`、`config`、`assets`、`docs`、`plans`、`data/raw`、`data/processed`、`output`、`reports`、`templates` 與 `.codelk/*`）並在各目錄放 `.gitkeep`。
-3. 鏡像 framework `templates/`：剝除 `.example` 後落至專案（`.claude/settings.json`、`.codex/config.toml`、`.gemini/settings.json`、`AGENTS.md`、`CLAUDE.md`、`GEMINI.md`、`docs/USER-GUIDE.md`、`.codelk/rules/file-naming.md`、`.codelk/rules/git-tag-policy.md`、`.codelk/rules/domain-rules.md`、`.codelk/rules/project-rules.md`、`.codelk/settings/mcp.json`、`.codelk/local/secrets.env`、`.codelk/local/models-cache.json`、`.codelk/skills/...`、`.codelk/agents/...`、`.codelk/commands/...`）；排除 framework 專屬的 `README.md.example`、`README-shared.md.example`、`.gitignore`、`gitignore.project.example`。
+3. 鏡像 framework `templates/`：剝除 `.example` 後落至專案（`.claude/settings.json`、`.codex/config.toml`、`.gemini/settings.json`、`AGENTS.md`、`CLAUDE.md`、`GEMINI.md`、`docs/USER-GUIDE.md`、`.codelk/rules/file-naming.md`、`.codelk/rules/git-tag-policy.md`、`.codelk/rules/powershell-standards.md`、`.codelk/rules/domain-rules.md`、`.codelk/rules/project-rules.md`、`.codelk/settings/mcp.json`、`.codelk/local/secrets.env`、`.codelk/local/models-cache.json`、`.codelk/skills/...`、`.codelk/agents/...`、`.codelk/commands/...`）；排除 framework 專屬的 `README.md.example`、`README-shared.md.example`、`.gitignore`、`gitignore.project.example`。
 4. 以 `templates/gitignore.project.example` 生成專案根 `.gitignore`（根錨定忽略 `/.codelk/local/`、`/.claude/`、`/.codex/`、`/.gemini/`、`dist/`），並複製 framework 根 `.gitattributes`。
 5. 複製實體機制檔：`templates/start-*.ps1.example` → 專案根 `start-*.ps1`；framework `.codelk/bin/*.ps1` → 專案 `.codelk/bin/`。
 6. 生成單一角色的 `role.json`（`"role": "project"`）。
-7. 生成 `.codelk/manifest.json`：`framework` 區塊記錄 7 個受管檔 SHA-256（4 支 `start-*.ps1` + 3 支 `.codelk/bin/*.ps1`）；`shared` 區塊記錄模板建立的共享檔（`.codelk/settings/mcp.json`、`.codelk/rules/file-naming.md`、`.codelk/rules/git-tag-policy.md`）的 SHA-256，避免首次 `sync-shared` 誤報 `Untracked Collision`。
+7. 生成 `.codelk/manifest.json`：`framework` 區塊記錄 7 個受管檔 SHA-256（4 支 `start-*.ps1` + 3 支 `.codelk/bin/*.ps1`）；`shared` 區塊記錄模板建立的共享檔（`.codelk/settings/mcp.json`、`.codelk/rules/file-naming.md`、`.codelk/rules/git-tag-policy.md`、`.codelk/rules/powershell-standards.md`）的 SHA-256，避免首次 `sync-shared` 誤報 `Untracked Collision`。
 8. 取鎖並以 `-LockHeld` 呼叫 `.codelk/bin/apply-settings.ps1` 完成首次渲染（寫入 `AGENTS.md` 受控區塊、三工具 MCP 設定、`render-state.json`）。
 
 ### 輸出範例
@@ -276,7 +276,7 @@ pwsh -NoProfile -File <framework>\scripts\seed-project.ps1 -TargetDir <path> [-F
 ```text
 Target     : E:\MyProject
 Framework  : E:\Codelk\dist\framework (v0.1.0)
-Templates  : 22
+Templates  : 23
 Managed    : 7 file(s)
 Manifest   : .codelk/manifest.json (tx-20261225-ab12)
 Render     : OK
@@ -497,7 +497,7 @@ pwsh -NoProfile -File <framework>\scripts\sync-shared.ps1 -ProjectDir <project> 
 ```
 
 - **受管範圍（檔案級白名單）**：`.codelk/rules/**`、`.codelk/roles/**`、`.codelk/skills/**`、`.codelk/settings/mcp.json`（自動排除 `.gitkeep`）。
-- 由 framework 模板建立、且屬 shared 白名單的檔案（`.codelk/settings/mcp.json`、`.codelk/rules/file-naming.md`、`.codelk/rules/git-tag-policy.md`）在 `seed-project` 時已記入 `manifest.shared.hashes`；`sync-shared` 首次執行時若內容相同會直接 adopt 更新，不會誤報 `Untracked Collision`。
+- 由 framework 模板建立、且屬 shared 白名單的檔案（`.codelk/settings/mcp.json`、`.codelk/rules/file-naming.md`、`.codelk/rules/git-tag-policy.md`、`.codelk/rules/powershell-standards.md`）在 `seed-project` 時已記入 `manifest.shared.hashes`；`sync-shared` 首次執行時若內容相同會直接 adopt 更新，不會誤報 `Untracked Collision`。
 - **不干擾專案自有資產**：只比對「上游清單 ∪ `manifest.shared.hashes`」，**不掃描**白名單外的檔案；專案自有的 `.codelk/rules/*.md`、`.codelk/skills/*` 不會被刪或覆蓋。
 - 不觸碰 shared 自身的 `CLAUDE.md`、`VERSION`、`role.json`、`LICENSE`、`CHANGELOG.md`、`.gitattributes`。
 - `-SourceName`：寫入 `manifest.shared.name`；未指定時取 shared `role.json` 的 `name`（非通用名稱時），否則取來源資料夾名。

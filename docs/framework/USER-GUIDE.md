@@ -46,13 +46,13 @@ pwsh -NoProfile -File scripts/seed-project.ps1 -TargetDir E:\MyProject
 ```text
 Target     : E:\MyProject
 Framework  : E:\Codelk\dist\framework (v0.1.0)
-Templates  : 22
+Templates  : 23
 Managed    : 7 file(s)
 Manifest   : .codelk/manifest.json (tx-20261225-ab12)
 Render     : OK
 ```
 
-**驗收**：最後一行是 `Render     : OK`；`E:\MyProject` 內有 `start-*.ps1`、`.codelk/bin/`、`.codelk/manifest.json`、`role.json`（`"role": "project"`）、`.codelk/local/secrets.env`、`docs/USER-GUIDE.md` 與 `.codelk/rules/`（`file-naming.md`、`git-tag-policy.md` 等）。
+**驗收**：最後一行是 `Render     : OK`；`E:\MyProject` 內有 `start-*.ps1`、`.codelk/bin/`、`.codelk/manifest.json`、`role.json`（`"role": "project"`）、`.codelk/local/secrets.env`、`docs/USER-GUIDE.md` 與 `.codelk/rules/`（`file-naming.md`、`git-tag-policy.md`、`powershell-standards.md` 等）。
 
 **常見卡點**：
 - 目標目錄已存在且非空 → 中止；確定清空重建請加 `-Force`。
@@ -143,7 +143,7 @@ Render    : OK
 
 **驗收**：`Mode      : SYNCED` 且 `Render    : OK`；退出碼 0。
 
-**第一次對播種出的專案執行時**：`seed-project` 已把模板建立的共享檔（`.codelk/settings/mcp.json`、`.codelk/rules/file-naming.md`、`.codelk/rules/git-tag-policy.md`）記入 `manifest.shared.hashes`，所以不會再因 `mcp.json` 誤報 `Untracked Collision`；若這些檔案與 shared 版本不同，會顯示一般差異（依 `Local Modified` 或正常更新處理）。
+**第一次對播種出的專案執行時**：`seed-project` 已把模板建立的共享檔（`.codelk/settings/mcp.json`、`.codelk/rules/file-naming.md`、`.codelk/rules/git-tag-policy.md`、`.codelk/rules/powershell-standards.md`）記入 `manifest.shared.hashes`，所以不會再因 `mcp.json` 誤報 `Untracked Collision`；若這些檔案與 shared 版本不同，會顯示一般差異（依 `Local Modified` 或正常更新處理）。
 
 **卡點**：
 - `Render    : WARNING`（退出碼 1）→ 資產已提交，但 `apply-settings.ps1` 失敗；到專案內手動跑 `.codelk/bin/apply-settings.ps1` 看錯誤。
@@ -260,7 +260,7 @@ powershell.exe -NoProfile -File <母版>\.codelk\scripts\lint-ps.ps1 -Root <fram
 
 **發版**：更新 `VERSION`（framework 與 shared 共用同一版號來源）並記 `CHANGELOG.md`；同步器會把新版本寫入專案 `manifest.json`。
 
-**鐵律**：不要手動修改專案內由 framework 管理的 `start-*.ps1` 與 `.codelk/bin/*.ps1`——同步時會被視為 `Local Modified` 衝突。腳本規範（UTF-8 with BOM + LF、`#Requires -Version 5.1`、禁用 `Get-Content`／`Set-Content`／`Out-File`、外部檔 UTF-8 無 BOM、`-LiteralPath`）見母版 `.codelk/rules/powershell-standards.md`。
+**鐵律**：不要手動修改專案內由 framework 管理的 `start-*.ps1` 與 `.codelk/bin/*.ps1`——同步時會被視為 `Local Modified` 衝突。腳本規範（UTF-8 with BOM + LF、`#Requires -Version 5.1`、禁用 `Get-Content`／`Set-Content`／`Out-File`、外部檔 UTF-8 無 BOM、`-LiteralPath`）見本倉庫（與母版同步）`.codelk/rules/powershell-standards.md`。
 
 ---
 

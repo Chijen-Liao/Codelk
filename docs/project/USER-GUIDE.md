@@ -80,7 +80,7 @@ pwsh -NoProfile -File <framework>\scripts\sync-shared.ps1 -ProjectDir <本專案
 
 - 受管檔（`start-*.ps1`、`.codelk/bin/*.ps1`、`.codelk/rules/**` 等）不要手動修改；改了會在下次同步被偵測為 `Local Modified` 衝突。
 - `sync-shared` 成功後會自動重建渲染；`sync-framework` 更新機制檔後可手動跑一次 `apply-settings.ps1` 或直接啟動（啟動器自動重建）。
-- `seed-project` 會把模板建立的共享檔（`.codelk/settings/mcp.json`、`.codelk/rules/file-naming.md`、`.codelk/rules/git-tag-policy.md`）記入 `.codelk/manifest.json` 的 `shared.hashes`，所以第一次 `sync-shared` 不會誤報 `Untracked Collision`；若內容與 shared 不同，會以 `Local Modified` 或 normal 更新處理。
+- `seed-project` 會把模板建立的共享檔（`.codelk/settings/mcp.json`、`.codelk/rules/file-naming.md`、`.codelk/rules/git-tag-policy.md`、`.codelk/rules/powershell-standards.md`）記入 `.codelk/manifest.json` 的 `shared.hashes`，所以第一次 `sync-shared` 不會誤報 `Untracked Collision`；若內容與 shared 不同，會以 `Local Modified` 或 normal 更新處理。
 
 ## 步驟 6：日常目錄與命名
 
