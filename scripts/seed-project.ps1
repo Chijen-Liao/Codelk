@@ -10,7 +10,7 @@
     4. 鏡像 framework templates/ 的骨架範本（剝除 .example；排除 framework/shared 專屬檔）
     5. 複製實體機制檔：start-*.ps1 與 .codelk/bin/*.ps1
     6. 生成專案的 role.json（單一角色 project）
-    7. 生成 .codelk/manifest.json（framework 區塊的受管檔案 SHA-256，初始空 shared 區塊）
+    7. 生成 .codelk/manifest.json（framework 受管檔；shared 區塊記錄由模板建立的共享檔如 mcp.json、共用規則，避免首次 sync-shared 誤報 Untracked Collision）
     8. 在目標專案取鎖並呼叫 .codelk/bin/apply-settings.ps1 -LockHeld 完成首次渲染
 .PARAMETER TargetDir
   目標專案目錄（必填）。
@@ -203,6 +203,8 @@ try {
         Stop-Seed ("找不到 framework 的 templates/：{0}" -f $fwTemplates)
     }
     $excludeTop = @('README.md.example', 'README-shared.md.example', '.gitignore', 'gitignore.project.example')
+    $sharedSeedCandidates = @('.codelk/rules/file-naming.md', '.codelk/rules/git-tag-policy.md', '.codelk/settings/mcp.json')
+    $sharedSeedFiles = New-Object System.Collections.ArrayList
     $templateFiles = @(Get-AllFilesRelative -RootPath $fwTemplates)
     $copiedTemplates = 0
     foreach ($rel in $templateFiles) {
@@ -219,6 +221,7 @@ try {
         if (-not [System.IO.Directory]::Exists($parent)) { [void][System.IO.Directory]::CreateDirectory($parent) }
         [System.IO.File]::Copy($srcAbs, $dstAbs, $true)
         $copiedTemplates++
+        if ($sharedSeedCandidates -contains $destRel) { [void]$sharedSeedFiles.Add($destRel) }
     }
 
     # 專案根 .gitignore（來自 gitignore.project.example）
@@ -286,6 +289,11 @@ try {
         $abs = Join-RelPath -Base $target -Rel $rel
         $hashMap[$rel] = 'sha256:' + (Get-FileSha256 -Path $abs)
     }
+    $sharedHashMap = [ordered]@{}
+    foreach ($rel in @($sharedSeedFiles.ToArray() | Sort-Object)) {
+        $abs = Join-RelPath -Base $target -Rel $rel
+        $sharedHashMap[$rel] = 'sha256:' + (Get-FileSha256 -Path $abs)
+    }
     $txId = New-TxId
     $manifest = [pscustomobject][ordered]@{
         schema    = 'codelk-manifest.v1'
@@ -299,8 +307,8 @@ try {
             name     = ''
             source   = ''
             version  = ''
-            lastTxId = ''
-            hashes   = [pscustomobject]@{}
+            lastTxId = $txId
+            hashes   = [pscustomobject]$sharedHashMap
         }
     }
     $manifestJson = ($manifest | ConvertTo-Json -Depth 8) -replace "`r`n", "`n"

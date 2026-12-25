@@ -53,7 +53,7 @@ pwsh -NoProfile -File start-claude.ps1
 
 | profile | 對應 v9 倉庫 | 用途 |
 |---|---|---|
-| `framework` | Codelk-VS | 純基礎設施：初始化與雙通道同步器（僅機制，不含治理內容） |
+| `framework` | Codelk-VS | 純基礎設施：初始化與雙通道同步器（僅機制，不含治理內容；`.codelk/rules/**` 與 `AGENTS.md` 為公用規則入口） |
 | `shared` | Codelk-Ecosystem | 共用資產：跨專案共享的規則、角色規範、技能與 MCP 定義 |
 | `project` | Codelk-Project | 完整業務專案：原始碼、啟動器、SSOT 與三工具運行殼 |
 
@@ -68,7 +68,7 @@ pwsh -NoProfile -File start-claude.ps1
 入口文件以名稱大小寫區分讀者：全大寫給人（`README.md`、`GETTING-STARTED.md`、`MANUAL.md`、
 `DERIVATION.md`、`USER-GUIDE.md`），全小寫 kebab-case 給代理（`.codelk/rules/*.md`、`.codelk/docs/*.md`）。
 工具鏈規定的入口名（`AGENTS.md`、`CLAUDE.md`、`GEMINI.md`、`SKILL.md`）維持全大寫。
-真正的區隔仍是目錄：`docs/`（人）對 `.codelk/docs/`（代理）。
+真正的區隔仍是目錄：`docs/`（人）對 `.codelk/`（代理）；`.codelk/rules/` 是每次任務必讀的強制規範，`.codelk/docs/` 是按需查閱的長文契約。詳見 [`.codelk/rules/file-naming.md`](.codelk/rules/file-naming.md)。
 
 ## 目前狀態
 

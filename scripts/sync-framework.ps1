@@ -264,8 +264,8 @@ try {
                 [void]$actions.Add([pscustomobject]@{ Path = $rel; Action = 'write' })
             }
         } elseif ($hasUp -and -not $hasMan) {
-            if ($hasDisk) {
-                [void]$conflicts.Add([pscustomobject]@{ Path = $rel; Kind = 'Untracked Collision'; Detail = '上游新增檔案，但本地已存在未被 manifest 追蹤的同名檔' })
+            if ($hasDisk -and $dk -ne $up) {
+                [void]$conflicts.Add([pscustomobject]@{ Path = $rel; Kind = 'Untracked Collision'; Detail = '上游新增檔案，但本地已存在未被 manifest 追蹤且內容不同的同名檔' })
             }
             [void]$actions.Add([pscustomobject]@{ Path = $rel; Action = 'write' })
         } elseif (-not $hasUp -and $hasMan) {

@@ -75,9 +75,7 @@ Codelk/
 │   │   └── .codelk/                     #     .codelk 骨架範本（11 個 .example）
 │   │       ├── agents/example-agent.md.example
 │   │       ├── commands/example-command.md.example
-│   │       ├── docs/file-naming.md.example   #  檔案命名與讀者區隔（代理讀）
-│   │       ├── local/{secrets.env,models-cache.json}.example
-│   │       ├── rules/{domain-rules,project-rules}.md.example
+│   │       ├── rules/{domain-rules,project-rules,file-naming,git-tag-policy}.md.example
 │   │       ├── settings/{mcp.json,models.override.json}.example
 │   │       └── skills/example-skill/SKILL.md.example
 │   └── project/                         #   → project 的 templates/（業務文件範本）
@@ -90,9 +88,9 @@ Codelk/
 │   ├── agents/                          # 代理定義（.gitkeep）
 │   ├── skills/                          # 技能（.gitkeep）
 │   ├── commands/                        # 自訂指令（.gitkeep）
-│   ├── rules/                           # 治理規則（powershell-standards.md；.gitkeep）
+│   ├── rules/                           # 治理規則（每次任務必讀：powershell-standards.md、file-naming.md、git-tag-policy.md）
 │   ├── roles/                           # ★ 角色規範（shared；1.1 audit-rules；.gitkeep）
-│   ├── docs/                            # 給代理看的治理文件與規範（小寫；file-naming.md）
+│   ├── docs/                            # 給代理按需查閱的長文契約（小寫 kebab-case）
 │   ├── scripts/                         # 代理用腳本（lint-ps.ps1；.gitkeep）
 │   ├── settings/                        # 工具中立設定（SSOT）
 │   │   └── mcp.json                     #   MCP 定義（最小合法 JSON {}）
@@ -112,7 +110,7 @@ Codelk/
 ```
 
 > 派生時 hoist：`templates/framework/**`、`docs/framework/**`、`templates/project/**`、`docs/project/**` 各自剝離中間資料夾回到目標的 `templates/`／`docs/`；`rootMaps` 落根見 [docs/DERIVATION.md](docs/DERIVATION.md)。
-> 排列原則：**入口文件以名稱大小寫區分讀者**——全大寫＝人（`README.md`、`GETTING-STARTED.md`、`MANUAL.md`、`DERIVATION.md`、`ARCHITECTURE.md`、`STRUCTURE.md`、`USER-GUIDE.md`）；全小寫 kebab-case＝代理（`.codelk/rules/*.md`、`.codelk/docs/*.md`）；工具強制的 `AGENTS.md`、`CLAUDE.md`、`GEMINI.md`、`SKILL.md` 維持全大寫。真正的區隔仍是目錄：`docs/`（人）對 `.codelk/docs/`（代理）。詳見 `.codelk/docs/file-naming.md`。
+> 排列原則：**入口文件以名稱大小寫區分讀者**——全大寫＝人（`README.md`、`GETTING-STARTED.md`、`MANUAL.md`、`DERIVATION.md`、`ARCHITECTURE.md`、`STRUCTURE.md`、`USER-GUIDE.md`）；全小寫 kebab-case＝代理（`.codelk/rules/*.md`、`.codelk/docs/*.md`）；工具強制的 `AGENTS.md`、`CLAUDE.md`、`GEMINI.md`、`SKILL.md` 維持全大寫。真正的區隔仍是目錄：`docs/`（人）對 `.codelk/`（代理）；`.codelk/rules/` 是每次任務必讀的強制規範，`.codelk/docs/` 是按需查閱的長文契約。詳見 `.codelk/rules/file-naming.md`。
 > `data/raw/`、`data/processed/`、`output/` 的 `.gitkeep` 由 `.gitignore` 反向規則保留入庫。
 
 ## 角色歸屬速查
@@ -124,7 +122,7 @@ Codelk/
 | `scripts/{seed-project,sync-framework,sync-shared,migrate-v02}.ps1`、`scripts/optional/` | framework |
 | `templates/framework/`、`docs/framework/`（含 `USER-GUIDE.md`） | framework |
 | `.codelk/bin/**`（`codelk-common.ps1`、`apply-settings.ps1`、`sync-models.ps1`） | framework（實體檔；同步由 `sync-framework.ps1` 維護） |
-| `.codelk/{rules,roles,skills}/**`、`.codelk/settings/mcp.json`、`CLAUDE.md` | shared（project 亦可用同名目錄） |
+| `.codelk/{rules,roles,skills}/**`、`.codelk/settings/mcp.json`、`CLAUDE.md` | shared（project 亦可用同名目錄）；`AGENTS.md`／`GEMINI.md`／`CLAUDE.md` 與 `.codelk/rules/**` 亦同時屬 framework（改 `.ps1` 時的規則入口） |
 | `src/`、`tests/`、`scripts/`、`config/`、`assets/`、`docs/project/`（含 `USER-GUIDE.md`）、`plans/`、`data/`、`output/`、`reports/`、`templates/project/`、`.codelk/**`、`.claude/`、`.codex/`、`.gemini/`、`start-*.ps1`、`AGENTS.md`、`GEMINI.md` | project |
 | `scripts/export-role.ps1` | 僅母版（三 profile 均 excludes） |
 | `docs/DERIVATION.md`、`docs/MANUAL.md`、`docs/GETTING-STARTED.md`、`docs/MAINTAINING.md` | 僅母版（不屬 docs/framework 或 docs/project，派生天然不帶走） |

@@ -80,9 +80,7 @@ pwsh -NoProfile -File <framework>\scripts\sync-shared.ps1 -ProjectDir <本專案
 
 - 受管檔（`start-*.ps1`、`.codelk/bin/*.ps1`、`.codelk/rules/**` 等）不要手動修改；改了會在下次同步被偵測為 `Local Modified` 衝突。
 - `sync-shared` 成功後會自動重建渲染；`sync-framework` 更新機制檔後可手動跑一次 `apply-settings.ps1` 或直接啟動（啟動器自動重建）。
-- **第一次 `sync-shared`** 會因 `.codelk/settings/mcp.json` 是 seed 寫入、尚未記在 manifest 而報
-  `CONFLICT .codelk/settings/mcp.json [Untracked Collision]` 並中止（磁碟不動）；確認採用 shared 版本時加
-  `-Force .codelk/settings/mcp.json` 再跑一次。
+- `seed-project` 會把模板建立的共享檔（`.codelk/settings/mcp.json`、`.codelk/rules/file-naming.md`、`.codelk/rules/git-tag-policy.md`）記入 `.codelk/manifest.json` 的 `shared.hashes`，所以第一次 `sync-shared` 不會誤報 `Untracked Collision`；若內容與 shared 不同，會以 `Local Modified` 或 normal 更新處理。
 
 ## 步驟 6：日常目錄與命名
 
@@ -90,8 +88,8 @@ pwsh -NoProfile -File <framework>\scripts\sync-shared.ps1 -ProjectDir <本專案
 |---|---|
 | `start-*.ps1` | 四支隔離啟動器（framework 管理） |
 | `.codelk/bin/` | `codelk-common.ps1`、`apply-settings.ps1`、`sync-models.ps1`（framework 管理） |
-| `.codelk/rules/`、`roles/`、`skills/` | 治理資產（共用部分由 shared 同步） |
-| `.codelk/docs/` | 給代理看的治理文件（小寫 kebab-case；例如 `file-naming.md`） |
+| `.codelk/rules/`、`roles/`、`skills/` | 治理資產（`rules/` 為每次任務必讀的強制規範，例如 `file-naming.md`、`git-tag-policy.md`；共用部分由 shared 同步） |
+| `.codelk/docs/` | 給代理按需查閱的長文契約（小寫 kebab-case） |
 | `.codelk/settings/mcp.json` | MCP 定義（工具中立） |
 | `.codelk/manifest.json` | 受管檔來源／版本／Hash（入庫） |
 | `.codelk/local/` | 私密與狀態（不入庫）：`secrets.env`、`models-cache.json`、`render-state.json`、`.sync.lock`、`backup/` |

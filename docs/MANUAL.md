@@ -136,7 +136,7 @@ pwsh -NoProfile -File <framework>\scripts\sync-shared.ps1 -ProjectDir <project> 
 
 | profile | 職責 | 主要內容 |
 |---|---|---|
-| `framework` | 純基礎設施、不含治理內容 | `scripts/*.ps1`、`.codelk/bin/*.ps1`、`templates/**`、`docs/USER-GUIDE.md` |
+| `framework` | 純基礎設施、不含治理內容 | `scripts/*.ps1`、`.codelk/bin/*.ps1`、`templates/**`、`docs/USER-GUIDE.md`、`AGENTS.md`、`.codelk/rules/**`（共用代理規範，改 `.ps1` 時的入口） |
 | `shared` | 跨專案共用治理資產 | `.codelk/rules/**`、`.codelk/roles/**`、`.codelk/skills/**`、`.codelk/settings/mcp.json`、`CLAUDE.md` |
 | `project` | 完整業務專案（母版快照裁切；僅維護者測試用） | 業務目錄骨架、`start-*.ps1`、`.codelk/**` SSOT、`docs/USER-GUIDE.md`；**沒有** `.codelk/manifest.json`、`.codelk/local/` 與 `.claude/.codex/.gemini` 初始殼（見第 4 節） |
 
@@ -150,12 +150,12 @@ pwsh -NoProfile -File <framework>\scripts\sync-shared.ps1 -ProjectDir <project> 
 .codelk/
 ├── manifest.json        # 受管檔來源、版本、Hash（seed / sync 維護）
 ├── bin/                 # 【framework 管理】codelk-common.ps1、apply-settings.ps1、sync-models.ps1
-├── rules/               # 治理規則（*.md；apply-settings 掃描根層級）
+├── rules/               # 每次任務必讀的強制規範（*.md；apply-settings 掃描根層級）
 ├── roles/               # 角色規範
 ├── skills/              # 技能（<name>/SKILL.md）
 ├── agents/              # 代理定義
 ├── commands/            # 自訂指令
-├── docs/                # 給代理看的治理文件
+├── docs/                # 給代理按需查閱的長文契約
 ├── scripts/             # 代理用腳本
 ├── settings/
 │   ├── mcp.json         # 工具中立 MCP 定義（含 ${ENV_VAR} 佔位符）
@@ -227,9 +227,9 @@ pwsh -NoProfile -File scripts/export-role.ps1 -Role <framework|shared|project> [
 
 ### 哪些東西不會被帶走
 
-- `docs/DERIVATION.md`、`docs/MANUAL.md`、`docs/GETTING-STARTED.md`（位於 `docs/` 根層，不屬任何角色 owns）。
+- `docs/DERIVATION.md`、`docs/MANUAL.md`、`docs/GETTING-STARTED.md`、`docs/MAINTAINING.md`（位於 `docs/` 根層，不屬任何角色 owns）。
 - `scripts/export-role.ps1`、`dist/`、`plans/`、`reports/`（project 除外：`plans/`、`reports/` 屬 project）。
-- 母版自身 `AGENTS.md`／`CLAUDE.md`／`GEMINI.md`／`STRUCTURE.md`／`ARCHITECTURE.md`／`README.md` 只在 project profile 帶走（framework／shared 有自己的 rootMaps README）。
+- 母版自身 `STRUCTURE.md`／`ARCHITECTURE.md`／`README.md` 只在 project profile 帶走（framework／shared 有自己的 rootMaps README）；`AGENTS.md`／`CLAUDE.md`／`GEMINI.md` 現在 framework 與 project 都會帶走（framework 的 `.ps1` 修改者也需要規則入口）。
 
 ### 輸出範例
 
@@ -264,11 +264,11 @@ pwsh -NoProfile -File <framework>\scripts\seed-project.ps1 -TargetDir <path> [-F
 
 1. 驗證上游 `role = framework`、讀取 `VERSION` 作為基準版本。
 2. 建立標準骨架目錄（`src`、`tests`、`scripts`、`config`、`assets`、`docs`、`plans`、`data/raw`、`data/processed`、`output`、`reports`、`templates` 與 `.codelk/*`）並在各目錄放 `.gitkeep`。
-3. 鏡像 framework `templates/`：剝除 `.example` 後落至專案（`.claude/settings.json`、`.codex/config.toml`、`.gemini/settings.json`、`AGENTS.md`、`CLAUDE.md`、`GEMINI.md`、`docs/USER-GUIDE.md`、`.codelk/docs/file-naming.md`、`.codelk/rules/*.md`、`.codelk/settings/mcp.json`、`.codelk/local/secrets.env`、`.codelk/local/models-cache.json`、`.codelk/skills/...`、`.codelk/agents/...`、`.codelk/commands/...`）；排除 framework 專屬的 `README.md.example`、`README-shared.md.example`、`.gitignore`、`gitignore.project.example`。
+3. 鏡像 framework `templates/`：剝除 `.example` 後落至專案（`.claude/settings.json`、`.codex/config.toml`、`.gemini/settings.json`、`AGENTS.md`、`CLAUDE.md`、`GEMINI.md`、`docs/USER-GUIDE.md`、`.codelk/rules/file-naming.md`、`.codelk/rules/git-tag-policy.md`、`.codelk/rules/domain-rules.md`、`.codelk/rules/project-rules.md`、`.codelk/settings/mcp.json`、`.codelk/local/secrets.env`、`.codelk/local/models-cache.json`、`.codelk/skills/...`、`.codelk/agents/...`、`.codelk/commands/...`）；排除 framework 專屬的 `README.md.example`、`README-shared.md.example`、`.gitignore`、`gitignore.project.example`。
 4. 以 `templates/gitignore.project.example` 生成專案根 `.gitignore`（根錨定忽略 `/.codelk/local/`、`/.claude/`、`/.codex/`、`/.gemini/`、`dist/`），並複製 framework 根 `.gitattributes`。
 5. 複製實體機制檔：`templates/start-*.ps1.example` → 專案根 `start-*.ps1`；framework `.codelk/bin/*.ps1` → 專案 `.codelk/bin/`。
 6. 生成單一角色的 `role.json`（`"role": "project"`）。
-7. 生成 `.codelk/manifest.json`（`framework` 區塊記錄 7 個受管檔 SHA-256：4 支 `start-*.ps1` + 3 支 `.codelk/bin/*.ps1`；`shared` 區塊為空）。
+7. 生成 `.codelk/manifest.json`：`framework` 區塊記錄 7 個受管檔 SHA-256（4 支 `start-*.ps1` + 3 支 `.codelk/bin/*.ps1`）；`shared` 區塊記錄模板建立的共享檔（`.codelk/settings/mcp.json`、`.codelk/rules/file-naming.md`、`.codelk/rules/git-tag-policy.md`）的 SHA-256，避免首次 `sync-shared` 誤報 `Untracked Collision`。
 8. 取鎖並以 `-LockHeld` 呼叫 `.codelk/bin/apply-settings.ps1` 完成首次渲染（寫入 `AGENTS.md` 受控區塊、三工具 MCP 設定、`render-state.json`）。
 
 ### 輸出範例
@@ -276,7 +276,7 @@ pwsh -NoProfile -File <framework>\scripts\seed-project.ps1 -TargetDir <path> [-F
 ```text
 Target     : E:\MyProject
 Framework  : E:\Codelk\dist\framework (v0.1.0)
-Templates  : 17
+Templates  : 22
 Managed    : 7 file(s)
 Manifest   : .codelk/manifest.json (tx-20261225-ab12)
 Render     : OK
@@ -472,7 +472,7 @@ Mode        : full
 3. **無變更短路**：版本與全部受管檔 Hash 一致 → `Mode      : UP-TO-DATE`，不備份、不改 manifest。
 4. **全量衝突預檢**：先收集所有衝突再決定是否中止；有未被覆寫的衝突時列出全部並中止，**磁碟不動**。
    - `Local Modified`：磁碟現況 Hash ≠ manifest 紀錄
-   - `Untracked Collision`：上游新增檔案，但本地已存在未被 manifest 追蹤的同名檔
+   - `Untracked Collision`：上游新增檔案，但本地已存在未被 manifest 追蹤且內容不同的同名檔
    - `Local Deleted`：受管檔在本地已刪除，但上游仍有
    - `Upstream Removed + Local Modified`：上游已移除，但本地檔案曾被修改
 5. 通過後備份將被改寫／刪除的既有檔至 `.codelk/local/backup/<txId>/`（滾動保留最近 5 次交易）。
@@ -497,6 +497,7 @@ pwsh -NoProfile -File <framework>\scripts\sync-shared.ps1 -ProjectDir <project> 
 ```
 
 - **受管範圍（檔案級白名單）**：`.codelk/rules/**`、`.codelk/roles/**`、`.codelk/skills/**`、`.codelk/settings/mcp.json`（自動排除 `.gitkeep`）。
+- 由 framework 模板建立、且屬 shared 白名單的檔案（`.codelk/settings/mcp.json`、`.codelk/rules/file-naming.md`、`.codelk/rules/git-tag-policy.md`）在 `seed-project` 時已記入 `manifest.shared.hashes`；`sync-shared` 首次執行時若內容相同會直接 adopt 更新，不會誤報 `Untracked Collision`。
 - **不干擾專案自有資產**：只比對「上游清單 ∪ `manifest.shared.hashes`」，**不掃描**白名單外的檔案；專案自有的 `.codelk/rules/*.md`、`.codelk/skills/*` 不會被刪或覆蓋。
 - 不觸碰 shared 自身的 `CLAUDE.md`、`VERSION`、`role.json`、`LICENSE`、`CHANGELOG.md`、`.gitattributes`。
 - `-SourceName`：寫入 `manifest.shared.name`；未指定時取 shared `role.json` 的 `name`（非通用名稱時），否則取來源資料夾名。
@@ -654,7 +655,7 @@ pwsh -NoProfile -File <framework>\scripts\optional\install-global.ps1 -Uninstall
 | 訊息／現象 | 原因 | 處理 |
 |---|---|---|
 | `母版倉庫（role = template）不執行...` | 在母版根目錄執行了啟動器／`apply-settings`／`sync-models`／`seed-project` | 改在派生倉庫（`dist/<role>`）或 project 中執行；母版只跑 `export-role.ps1`（見 [GETTING-STARTED.md](GETTING-STARTED.md)） |
-| 第一次 `sync-shared` 報 `CONFLICT .codelk/settings/mcp.json [Untracked Collision]` 並中止 | `seed-project` 寫入的 `.codelk/settings/mcp.json` 未被 `manifest.shared.hashes` 追蹤，而 shared 也有同名檔 | 確認要採用 shared 版本時加 `-Force .codelk/settings/mcp.json` 再跑一次（磁碟未被改動） |
+| `CONFLICT <relPath> [Untracked Collision]` | 本地已有同名的未追蹤檔且內容與上游不同（`seed-project` 寫入的 `mcp.json` 與共用規則已記入 `manifest.shared.hashes`，正常不會觸發） | 確認要採用 shared 版本時加 `-Force <relPath>` 再跑一次（磁碟未被改動） |
 | 直接派生 project 後執行 `apply-settings`／`start-*` 失敗或無 `secrets.env` | 用了 `export-role.ps1 -Role project` 而不是 `seed-project.ps1` | 改用 framework 的 `seed-project.ps1` 建立專案（見第 4 節「派生 project vs 播種」） |
 | `取得鎖逾時：目前由 <op>（pid N）持有` | 另一支腳本仍在執行，或鎖檔持有 PID 存活 | 等它結束；若確定卡住，確認該 PID 後結束它（陳舊鎖會自動回收） |
 | `專案仍有活躍會話：<tool> (pid N)；請先結束後再執行。` | 某個工具仍在執行（`render-state.json` 的 `activeSessions` 有存活 PID） | 關閉該工具；若行程已不存在，重跑任何腳本會自動清除陳舊會話 |

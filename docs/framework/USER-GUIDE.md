@@ -19,6 +19,7 @@
 | `.codelk/bin/sync-models.ps1` | 查詢端點更新 `.codelk/local/models-cache.json` |
 | `templates/` | 專案骨架範本（`*.example`；由 `seed-project.ps1` 剝除後落至專案） |
 | `VERSION` | framework 版本號（`seed-project`／`sync-framework` 寫入專案 manifest 的 `version`） |
+| `.codelk/rules/`、`AGENTS.md`／`CLAUDE.md`／`GEMINI.md` | 代理規則入口與每次任務必讀的規範（framework 自己改 `.ps1` 時也會遵守） |
 | `docs/USER-GUIDE.md` | 本文件 |
 
 > 開新業務專案請用本倉庫的 `seed-project.ps1`。**不要**用母版的 `export-role.ps1 -Role project`：它沒有 `manifest.json` 與 `.codelk/local/`，不能同步；該 profile 僅供母版維護者驗證／測試。
@@ -45,13 +46,13 @@ pwsh -NoProfile -File scripts/seed-project.ps1 -TargetDir E:\MyProject
 ```text
 Target     : E:\MyProject
 Framework  : E:\Codelk\dist\framework (v0.1.0)
-Templates  : 21
+Templates  : 22
 Managed    : 7 file(s)
 Manifest   : .codelk/manifest.json (tx-20261225-ab12)
 Render     : OK
 ```
 
-**驗收**：最後一行是 `Render     : OK`；`E:\MyProject` 內有 `start-*.ps1`、`.codelk/bin/`、`.codelk/manifest.json`、`role.json`（`"role": "project"`）、`.codelk/local/secrets.env`、`docs/USER-GUIDE.md` 與 `.codelk/docs/file-naming.md`。
+**驗收**：最後一行是 `Render     : OK`；`E:\MyProject` 內有 `start-*.ps1`、`.codelk/bin/`、`.codelk/manifest.json`、`role.json`（`"role": "project"`）、`.codelk/local/secrets.env`、`docs/USER-GUIDE.md` 與 `.codelk/rules/`（`file-naming.md`、`git-tag-policy.md` 等）。
 
 **常見卡點**：
 - 目標目錄已存在且非空 → 中止；確定清空重建請加 `-Force`。
@@ -142,19 +143,12 @@ Render    : OK
 
 **驗收**：`Mode      : SYNCED` 且 `Render    : OK`；退出碼 0。
 
-**第一次對播種出的專案執行時**會中止並印出：
-
-```text
-CONFLICT  .codelk/settings/mcp.json [Untracked Collision] 上游新增檔案，但本地已存在未被 manifest 追蹤的同名檔
-ERROR: 同步中止：1 項衝突未覆寫（可用 -Force <relPath> 或 -ForceAll）。磁碟未變更。
-```
-
-原因：該檔由 `seed-project` 寫入，但不在 `manifest.shared.hashes` 中，而 shared 也有同名檔。
-**處理**：確認要採用 shared 版本時加 `-Force .codelk/settings/mcp.json` 再跑一次（檔案已被備份到 `.codelk/local/backup/`）。
+**第一次對播種出的專案執行時**：`seed-project` 已把模板建立的共享檔（`.codelk/settings/mcp.json`、`.codelk/rules/file-naming.md`、`.codelk/rules/git-tag-policy.md`）記入 `manifest.shared.hashes`，所以不會再因 `mcp.json` 誤報 `Untracked Collision`；若這些檔案與 shared 版本不同，會顯示一般差異（依 `Local Modified` 或正常更新處理）。
 
 **卡點**：
 - `Render    : WARNING`（退出碼 1）→ 資產已提交，但 `apply-settings.ps1` 失敗；到專案內手動跑 `.codelk/bin/apply-settings.ps1` 看錯誤。
 - `找不到目標 .codelk/manifest.json`、`專案仍有活躍會話`、`上游必須是 shared 倉庫`：同步驟 2。
+- `CONFLICT <relPath> [Untracked Collision]`：上游有檔案、本地也有同名檔但**內容不同**且不在 manifest 中；確認要採用上游時加 `-Force <relPath>`。
 
 **回退**：同步前備份在 `<專案>/.codelk/local/backup/<txId>/`（保留最近 5 次，保留目錄結構）；從那裡把檔案複製回原位即可回退。重要變更前請先在專案 commit。
 
@@ -277,7 +271,7 @@ powershell.exe -NoProfile -File <母版>\.codelk\scripts\lint-ps.ps1 -Root <fram
 | `上游必須是 framework 倉庫（role = framework）` | 確認在 framework 倉庫執行，或 `-FrameworkDir` 指向正確根目錄 |
 | `找不到目標 .codelk/manifest.json；請先執行 seed-project.ps1 初始化專案。` | 目標尚未播種 |
 | `同步中止：N 項衝突未覆寫...磁碟未變更` | 看 `CONFLICT <relPath> [Kind]`；要採用上游就加 `-Force <relPath>` 或 `-ForceAll`，否則自行合併後重跑 |
-| `CONFLICT .codelk/settings/mcp.json [Untracked Collision]`（首次 sync-shared） | 確認採用 shared 版本後加 `-Force .codelk/settings/mcp.json` |
+| `CONFLICT <relPath> [Untracked Collision]` | 本地已有同名的未追蹤檔且內容與上游不同；確認採用上游就加 `-Force <relPath>` |
 | `專案仍有活躍會話` | 先關閉正在執行的工具（`start-*.ps1` 的會話） |
 | `取得鎖逾時：目前由 <op>（pid N）持有` | 另一支腳本仍在執行；等它結束或確認後結束該 PID |
 | `secrets.env 存在 N 項金鑰衝突...` | 合併 `secrets.env.conflict.tmp` 到 `secrets.env`、刪除 tmp、重跑 `migrate-v02.ps1` |

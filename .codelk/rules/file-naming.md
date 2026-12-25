@@ -7,11 +7,11 @@
 | 命名 | 主要讀者 | 例子 |
 |---|---|---|
 | 全大寫 | 人 | `README.md`、`GETTING-STARTED.md`、`MANUAL.md`、`DERIVATION.md`、`ARCHITECTURE.md`、`STRUCTURE.md`、`USER-GUIDE.md` |
-| 全小寫 kebab-case | 代理 | `.codelk/rules/powershell-standards.md`、`.codelk/docs/file-naming.md`、`.codelk/roles/audit-rules.md` |
+| 全小寫 kebab-case | 代理 | `.codelk/rules/powershell-standards.md`、`.codelk/rules/file-naming.md`、`.codelk/roles/audit-rules.md` |
 | 工具強制（例外，維持全大寫） | 代理入口 | `AGENTS.md`、`CLAUDE.md`、`GEMINI.md`、`SKILL.md` |
 | 不在此限 | 工作產物／模板／設定 | `plans/`、`reports/`、`templates/**`、`.json`／`.ps1`／`.toml` |
 
-- 大小寫只是輔助訊號；真正的區隔是目錄：`docs/`（人）對 `.codelk/docs/`（代理）。
+- 大小寫只是輔助訊號；真正的區隔是目錄：`docs/`（人）對 `.codelk/`（代理）；`.codelk/rules/` 是每次任務必讀的強制規範，`.codelk/docs/` 是按需查閱的長文契約。
 - 只有「入口文件」需要套用此約定；工作產物、模板與設定檔不在此限。
 - `AGENTS.md`、`CLAUDE.md`、`GEMINI.md`、`SKILL.md` 是工具鏈規定的名稱，不得改為小寫。
 

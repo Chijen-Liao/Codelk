@@ -16,7 +16,7 @@
 - [x] 補齊 `CHANGELOG.md` 底部比較連結 URL（`[Unreleased]`／`[0.1.0]` → `https://github.com/Chijen-Liao/Codelk/compare/...`）。
 
 ### 3. 核心腳本實作順序
-- [x] `scripts/export-role.ps1` — 依 [docs/derivation.md](../docs/derivation.md) 的 7 條契約（excludes 優先、hoist、role 坍縮、自描述同步、母版防護、rootMaps、派生後驗證）。
+- [x] `scripts/export-role.ps1` — 依 [docs/DERIVATION.md](../docs/DERIVATION.md) 的 7 條契約（excludes 優先、hoist、role 坍縮、自描述同步、母版防護、rootMaps、派生後驗證）。
 - [x] `start-*.ps1` 與 `.codelk/bin/apply-settings.ps1` — 本地三工具（Claude Code／Codex CLI／Gemini CLI＋VS Code）隔離運行。
 - [x] `scripts/seed-project.ps1`、`scripts/sync-framework.ps1`、`scripts/sync-shared.ps1`、`scripts/migrate-v02.ps1`、`.codelk/bin/sync-models.ps1`。
 - [x] `scripts/optional/install-global.ps1` — 可選全域設定寫入器。
@@ -27,4 +27,4 @@
 ## 驗收標準
 - `git log` 有首次提交，作者為 `Chi-Jen.Liao <cjen.liao@gmail.com>`。
 - `git status` 乾淨；`.claude/`、`.codex/`、`.gemini/`、`.codelk/local/` 不入庫，`.gitkeep` 與 `.example` 均入庫。
-- 各腳本實作後可依 `role.json` 派生三個 profile，且派生結果通過 `docs/derivation.md` 第 7 條驗證。
+- 各腳本實作後可依 `role.json` 派生三個 profile，且派生結果通過 `docs/DERIVATION.md` 第 7 條驗證。

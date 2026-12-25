@@ -7,7 +7,8 @@
 
 ### Added
 - **起手路徑 `docs/GETTING-STARTED.md`**：給第一次從 GitHub 取得母版的人，線性走完「派生 framework（可選 shared）→ `seed-project.ps1` 播種 → 填金鑰 → 渲染並啟動 → 收尾」；含預期輸出、驗收與常見卡點，並附「派生 project vs 播種」對照表。`README.md` 新增「你是誰？」分流表。
-- **檔案命名與讀者區隔規範**：新增 `.codelk/docs/file-naming.md`（並以 `templates/framework/.codelk/docs/file-naming.md.example` 隨 `seed-project` 帶入專案；`AGENTS.md` 與 `AGENTS.md.example` 規則索引引用）。入口文件全大寫＝人讀（`README.md`、`GETTING-STARTED.md`、`MANUAL.md`、`DERIVATION.md`、`USER-GUIDE.md`）；全小寫 kebab-case＝代理讀（`.codelk/rules/*.md`、`.codelk/docs/*.md`）；`AGENTS.md`／`CLAUDE.md`／`GEMINI.md`／`SKILL.md` 為工具例外。
+- **檔案命名與讀者區隔規範**：新增 `.codelk/rules/file-naming.md`（並以 `templates/framework/.codelk/rules/file-naming.md.example` 隨 `seed-project` 帶入專案；`AGENTS.md` 與 `AGENTS.md.example` 規則索引引用）。入口文件全大寫＝人讀（`README.md`、`GETTING-STARTED.md`、`MANUAL.md`、`DERIVATION.md`、`USER-GUIDE.md`）；全小寫 kebab-case＝代理讀（`.codelk/rules/*.md`、`.codelk/docs/*.md`）；`AGENTS.md`／`CLAUDE.md`／`GEMINI.md`／`SKILL.md` 為工具例外。
+- **Git Tag 規範 `.codelk/rules/git-tag-policy.md`**（並以 `templates/framework/.codelk/rules/git-tag-policy.md.example` 帶入新專案；`AGENTS.md`／`AGENTS.md.example` 規則索引引用）：只在發佈版本時打 annotated tag（`vX.Y.Z` 與 `VERSION`、`CHANGELOG` 三處一致）；日常變更只留 `[Unreleased]`、不打 tag；禁止移動／刪除已推送 tag。
 - **專案內建使用者手冊範本**：`templates/framework/docs/USER-GUIDE.md.example`，`seed-project.ps1` 播種時落為專案 `docs/USER-GUIDE.md`。
 - **母版維護者手冊 `docs/MAINTAINING.md`**：母版不是執行環境的說明、檔案歸屬對照、重複檔清單、修改 → lint → 派生／播種暫存驗證 → 發版 → 推送下游的循環、常見疏失與已知缺口；`README.md` 的「你是誰？」與 `docs/MANUAL.md` 開頭連到它。
 
@@ -20,6 +21,9 @@
 - **`docs/MANUAL.md` 第 7 節依 `apply-settings.ps1` 實際行為逐項校對**：補上 JSON 工具的 `type` 欄位、Codex 不寫 `headers`、`env_vars` 只認整串 `${VAR}`、警告於結果行之後以黃字印出、MCP 行實際欄寬（22）與 `CREATED` 狀態、`rulesIndex`／`render` 狀態為整份 state 變更聯集、空 `mcpServers` 的寫法；空 `mcp.json` 的描述在 project 手冊與範本同步更正。
 - **`docs/project/USER-GUIDE.md` 與 `templates/framework/docs/USER-GUIDE.md.example` 對齊**：兩份內容一致（含 MCP server 欄位格式說明）；`docs/MAINTAINING.md` 記為重複檔，改動時一起改。
 - **`templates/framework/AGENTS.md.example` 規則條件化**：新播種專案若尚無 `.codelk/rules/powershell-standards.md` 或 `.codelk/scripts/lint-ps.ps1`（需 `sync-shared` 或額外帶入才有），不再指向不存在的檔。
+- **規則與長文契約分流**：`file-naming.md`、`git-tag-policy.md` 移至 `.codelk/rules/`（每次任務由 `apply-settings` 自動索引）；`.codelk/docs/` 保留給按需查閱的長文契約。
+- **framework profile 補齊代理規則入口**：`role.json` 的 framework owns 新增 `.codelk/rules/**`、`AGENTS.md`、`CLAUDE.md`、`GEMINI.md`；framework 派生倉庫現在也有規則索引。
+- **seed 不再與 shared 衝突**：`seed-project.ps1` 將模板建立的共享檔（`.codelk/settings/mcp.json`、`.codelk/rules/file-naming.md`、`.codelk/rules/git-tag-policy.md`）記入 `manifest.shared.hashes`；`sync-shared.ps1`／`sync-framework.ps1` 的 `Untracked Collision` 改為僅在本地未追蹤同名檔「內容不同」時才報（相同則直接 adopt）。
 
 ## [0.1.0] - 2026-12-25
 

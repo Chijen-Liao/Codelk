@@ -9,11 +9,11 @@
 | 命名 | 主要讀者 | 例子 |
 |---|---|---|
 | 全大寫 | 人 | `README.md`、`GETTING-STARTED.md`、`MANUAL.md`、`DERIVATION.md`、`ARCHITECTURE.md`、`STRUCTURE.md`、`USER-GUIDE.md` |
-| 全小寫 kebab-case | 代理 | `.codelk/rules/powershell-standards.md`、`.codelk/docs/file-naming.md` |
+| 全小寫 kebab-case | 代理 | `.codelk/rules/powershell-standards.md`、`.codelk/rules/file-naming.md` |
 | 工具強制（例外，維持大寫） | 代理入口 | `AGENTS.md`、`CLAUDE.md`、`GEMINI.md`、`SKILL.md` |
 | 不在此限 | 工作產物／模板／設定 | `plans/`、`reports/`、`templates/**`、`.json`／`.ps1` |
 
-大小寫只是輔助訊號；真正的區隔是目錄：`docs/`（人）對 `.codelk/docs/`（代理）。
+大小寫只是輔助訊號；真正的區隔是目錄：`docs/`（人）對 `.codelk/`（代理）；`.codelk/rules/` 是每次任務必讀的強制規範，`.codelk/docs/` 是按需查閱的長文契約。
 
 ## 先講清楚：你手上的母版不是執行環境
 
@@ -90,7 +90,7 @@ pwsh -NoProfile -File dist/framework/scripts/seed-project.ps1 -TargetDir E:\MyPr
 ```text
 Target     : E:\MyProject
 Framework  : E:\Codelk\dist\framework (v0.1.0)
-Templates  : 21
+Templates  : 22
 Managed    : 7 file(s)
 Manifest   : .codelk/manifest.json (tx-20261225-ab12)
 Render     : OK
@@ -147,15 +147,13 @@ pwsh -NoProfile -File start-claude.ps1 -p "Reply with exactly OK"
   模型清單用 `.codelk/bin/sync-models.ps1`）。
 - 要接 shared：在 framework 倉庫執行
   `pwsh -NoProfile -File scripts/sync-shared.ps1 -ProjectDir E:\MyProject -SharedDir <shared>`。
-  第一次會因 `.codelk/settings/mcp.json` 未被 manifest 追蹤而報
-  `CONFLICT .codelk/settings/mcp.json [Untracked Collision]` 並中止（磁碟不動）；
-  確認要採用 shared 版本時加 `-Force .codelk/settings/mcp.json` 再跑一次。
+  `seed-project` 已把模板建立的共享檔（`mcp.json`、`file-naming.md`、`git-tag-policy.md`）記入 `manifest.shared.hashes`，首次同步不會誤報 `Untracked Collision`；若內容與 shared 不同則依一般衝突規則處理（`-Force <relPath>` 可覆寫）。
 - 母版更新後：重新派生 framework，再在 framework 倉庫執行
   `pwsh -NoProfile -File scripts/sync-framework.ps1 -ProjectDir E:\MyProject`。
 - 其他工具：`scripts/optional/install-global.ps1 -Preview`（可選全域設定）、
   `scripts/migrate-v02.ps1 -ProjectDir <舊專案>`（0.2.0 遷移）。
 - 母版文件採用全大寫命名（`MANUAL.md`、`DERIVATION.md`）；代理規範在 `.codelk/` 內使用小寫
-  （例如 `.codelk/rules/powershell-standards.md`、`.codelk/docs/file-naming.md`），不要混淆。
+  （例如 `.codelk/rules/powershell-standards.md`、`.codelk/rules/file-naming.md`），不要混淆。
 
 ## 派生 vs 播種：為什麼新專案只能用 seed-project
 
