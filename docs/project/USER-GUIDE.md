@@ -34,7 +34,7 @@ pwsh -NoProfile -File start-vs-code.ps1
 - `-File` 之後的參數原樣轉發給 CLI，例如 `pwsh -NoProfile -File start-claude.ps1 -p "hello"`。
 - Codex 固定加 `--no-daemon`，並由 `secrets.env` 的 `CODEX_MODEL`（或 `OPENAI_MODEL`）、`OPENAI_BASE_URL` 產生非機密 `-c` 引導參數（`model`、`model_provider="codelk"`、`[model_providers.codelk]` 與本專案信任項）；金鑰本身走行程環境變數 `CODELK_API_KEY`。沒有這些鍵時不注入對應參數，Codex 會使用隔離設定檔的預設值。
 - Gemini 啟動時另設 `GEMINI_CLI_TRUST_WORKSPACE=true`，且 `secrets.env` 有 `GEMINI_API_KEY` 時設 `GEMINI_CLI_AUTH_OVERRIDE=gemini-api-key`；端點、金鑰、模型由 `GOOGLE_GEMINI_BASE_URL`／`GEMINI_API_KEY`／`GEMINI_MODEL` 環境變數提供。
-- `start-vs-code.ps1` 要求目前沒有既存的 `Code` 進程（否則新視窗會繼承舊主進程環境、隔離失效），會直接拒絕並列出 PID；完全關閉 VS Code 後再執行。
+- `start-vs-code.ps1` 要求目前沒有既存的 `Code` 進程（否則新視窗會繼承舊主進程環境、隔離失效），會直接拒絕並列出 PID；完全關閉 VS Code 後再執行。它同時設 `CLAUDE_CONFIG_DIR`、`CODEX_HOME`、`GEMINI_CLI_HOME`、`GEMINI_CLI_TRUST_WORKSPACE`（及有金鑰時的 `GEMINI_CLI_AUTH_OVERRIDE`）與 `ELECTRON_NO_ATTACH_CONSOLE=1`（避免 Electron 主行程 log 印回啟動者終端）；成功時終端只印出 `VS Code 已啟動（isolated, pid N）。`。
 
 ### 3. 日常設定
 
@@ -97,6 +97,7 @@ pwsh -NoProfile -File <framework>\scripts\sync-shared.ps1 -ProjectDir <本專案
 | `Win32 錯誤 193（%1 不是有效的 Win32 應用程式）` | 啟動器以 `.exe`／`.cmd` 優先解析 CLI；若仍出現，確認 PATH 中的工具墊片（npm 的 `.cmd` 或 `.exe`）存在且可執行 |
 | `找不到 VS Code（code 指令或 Code.exe）` | VS Code 命令面板執行「Shell Install 'code' command in PATH」 |
 | `偵測到既存 VS Code 進程（PIDs: ...）` | 完全關閉 VS Code 後再跑 `start-vs-code.ps1` |
+| 跑完 `start-vs-code.ps1` 出現大量 `[main …]` log 或未看到成功訊息 | 同步最新 `start-vs-code.ps1`（舊版未設 `ELECTRON_NO_ATTACH_CONSOLE=1`／含 `FreeConsole()`）；完全關閉 VS Code 後重跑 |
 | `找不到 .codelk/local/secrets.env，將只使用行程環境變數。` | 複製範本並填入金鑰；若刻意用 process env 可忽略 |
 | `未定義的變數 ${VAR}...保留佔位符不展開` | 在 `secrets.env` 補上 `VAR=...`，或確認該 MCP 不需要此鍵 |
 | `.codelk/settings/mcp.json 無法解析` | 修正 JSON 後重跑 `apply-settings.ps1`（不會覆寫工具設定） |

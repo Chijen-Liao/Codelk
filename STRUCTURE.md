@@ -38,12 +38,12 @@ Codelk/
 │   └── optional/install-global.ps1      # framework 角色：可選的全域設定寫入器（Claude／Codex／Gemini）
 ├── config/                              # project（.gitkeep）
 ├── assets/                              # project（.gitkeep）
-├── plans/                               # project（.gitkeep）
+├── plans/                               # project：計畫（001-bootstrap-roadmap.md；.gitkeep）
 ├── data/                                # project：輸入（.gitignore 僅保留目錄結構）
 │   ├── raw/                             #   .gitkeep
 │   └── processed/                       #   .gitkeep
 ├── output/                              # project：產出物（.gitkeep）
-├── reports/                             # project：報告（.gitkeep）
+├── reports/                             # project：報告（healthcheck-20261225.md；.gitkeep）
 │
 ├── docs/                                # 文件
 │   ├── manual.md                        # 母版專屬：操作手冊（總手冊；派生不帶走）
@@ -86,10 +86,10 @@ Codelk/
 │   ├── agents/                          # 代理定義（.gitkeep）
 │   ├── skills/                          # 技能（.gitkeep）
 │   ├── commands/                        # 自訂指令（.gitkeep）
-│   ├── rules/                           # 治理規則（.gitkeep）
+│   ├── rules/                           # 治理規則（powershell-standards.md；.gitkeep）
 │   ├── roles/                           # ★ 角色規範（shared；1.1 audit-rules；.gitkeep）
 │   ├── docs/                            # 給代理看的治理文件（.gitkeep）
-│   ├── scripts/                         # 代理用腳本（.gitkeep）
+│   ├── scripts/                         # 代理用腳本（lint-ps.ps1；.gitkeep）
 │   ├── settings/                        # 工具中立設定（SSOT）
 │   │   └── mcp.json                     #   MCP 定義（最小合法 JSON {}）
 │   ├── bin/                             # 【框架所有】框架腳本（framework profile 直接 owns 實體）

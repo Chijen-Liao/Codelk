@@ -327,10 +327,11 @@ Render     : OK
 | Claude Code | `claude` | `CLAUDE_CONFIG_DIR=<專案>/.claude` | — | 隔離設定落 `/.claude/`（`.claude/.claude.json`、`.claude/settings.json`） |
 | Codex CLI | `codex` | `CODEX_HOME=<專案>/.codex` | `--no-daemon`；另由 `secrets.env` 產生非機密 `-c` 參數：`model`、`model_provider="codelk"`、`[model_providers.codelk]`（`base_url`、`env_key="CODELK_API_KEY"`、`wire_api="responses"`）與 `projects."<專案根>".trust_level="trusted"` | 設定落 `/.codex/config.toml`。金鑰只由行程環境變數提供（`CODELK_API_KEY`）；`CODEX_MODEL`（或 `OPENAI_MODEL`）、`OPENAI_BASE_URL` 未設時不注入對應參數 |
 | Gemini CLI | `gemini` | `GEMINI_CLI_HOME=<專案根>`；另設 `GEMINI_CLI_TRUST_WORKSPACE=true`，且 `GEMINI_API_KEY` 有值時設 `GEMINI_CLI_AUTH_OVERRIDE=gemini-api-key` | — | 設定落 `/.gemini/`（`settings.json`、`.env`）；輪詢 `Win32_Process` 追蹤實際子 `node.exe` PID。`GOOGLE_GEMINI_BASE_URL`、`GEMINI_API_KEY`、`GEMINI_MODEL` 全部由 process env 注入 |
-| VS Code | `code`／`Code.exe` | `CLAUDE_CONFIG_DIR`、`CODEX_HOME`、`GEMINI_CLI_HOME`、`GEMINI_CLI_TRUST_WORKSPACE` 設定，且 `GEMINI_API_KEY` 有值時設 `GEMINI_CLI_AUTH_OVERRIDE` | — | 單一主進程限制：已有 `Code` 進程即拒絕；以 `CreateProcessW + DETACHED_PROCESS` 開啟專案根；背景守望程序在 Code 結束後清理會話 |
+| VS Code | `code`／`Code.exe` | `CLAUDE_CONFIG_DIR`、`CODEX_HOME`、`GEMINI_CLI_HOME`、`GEMINI_CLI_TRUST_WORKSPACE` 設定，且 `GEMINI_API_KEY` 有值時設 `GEMINI_CLI_AUTH_OVERRIDE`；另設 `ELECTRON_NO_ATTACH_CONSOLE=1` | — | 單一主進程限制：已有 `Code` 進程即拒絕；以 `CreateProcessW + DETACHED_PROCESS` 開啟專案根；背景守望程序在 Code 結束後清理會話 |
 
 - 參數轉發：啟動器把 `-File` 之後的所有參數原樣傳給 CLI（例：`pwsh -NoProfile -File start-claude.ps1 -p "hello"`）。
 - `start-vs-code.ps1` 的 `-CleanupPid`／`-CleanupStart` 是背景守望程序專用，使用者不需傳入。
+- **VS Code 啟動輸出**：以 `CreateProcessW + DETACHED_PROCESS` 啟動並設 `ELECTRON_NO_ATTACH_CONSOLE=1`（避免 Electron 主行程把 `[main …]` log 印回啟動者終端）；成功時終端只會印出 `VS Code 已啟動（isolated, pid N）。` 一行。**勿在啟動前呼叫 `FreeConsole()`**：會使主控台 stdout 控制代碼失效，導致成功訊息被吞掉。
 - **為什麼 VS Code 要單一主進程**：新視窗會繼承第一個 Code 主進程的環境，若已有 Code 在跑，隔離環境變數不會生效，所以啟動器直接拒絕並列出既存 PID。
 - 隔離設定目錄（`.claude/`、`.codex/`、`.gemini/`）由 `apply-settings.ps1` 與工具執行期寫入，**不入庫**（`.gitignore` 根錨定忽略）。
 - **CLI 解析（Windows Shim 防呆）**：啟動器以 `Get-Command -Name @("$Name.exe", "$Name.cmd") -CommandType Application` 依序解析實體執行檔與批次檔（npm 全域工具如 `gemini` 會同時產生 `.cmd` 與 `.ps1`，裸名稱查詢會優先回傳 `.ps1`，直接交給 `Start-Process` 會觸發 `Win32 錯誤 193`）。若只有 `.ps1` 墊片，則改以目前 PowerShell 執行檔 `-NoProfile -File <shim>` 啟動。`start-vs-code.ps1` 的 `Find-CodeExe` 同樣顯式查詢 `code.cmd`／`code.exe` 後再推導 `Code.exe`。
@@ -606,6 +607,8 @@ pwsh -NoProfile -File <framework>\scripts\optional\install-global.ps1 -Uninstall
 | `Win32 錯誤 193（%1 不是有效的 Win32 應用程式）` | 把 PowerShell 墊片（`.ps1`）當成可執行檔直接交給 `Start-Process` | 啟動器已以 `.exe`／`.cmd` 優先解析並對 `.ps1` 改走 `PowerShell -NoProfile -File`；自訂腳本請遵守 `.codelk/rules/powershell-standards.md` §6 |
 | `找不到 VS Code（code 指令或 Code.exe）` | `code` 不在 PATH | 在 VS Code 執行「Shell Command: Install 'code' command in PATH」 |
 | `偵測到既存 VS Code 進程（PIDs: ...）` | 已開著 VS Code；隔離環境變數會被既有主進程繼承 | 完全結束所有 VS Code 視窗後再跑 `start-vs-code.ps1` |
+| 跑完 `start-vs-code.ps1` 後終端出現大量 `[main …]`／`update#setState` log | 舊版啟動器未設 `ELECTRON_NO_ATTACH_CONSOLE=1`，Electron 主行程 `AttachConsole(-1)` 附著到啟動者主控台 | 同步最新 `start-vs-code.ps1`（`sync-framework.ps1 -Force start-vs-code.ps1`）；新版會設 `ELECTRON_NO_ATTACH_CONSOLE=1` |
+| 跑完 `start-vs-code.ps1` 未看到「VS Code 已啟動（isolated, pid N）」 | 舊版啟動器在啟動前呼叫 `FreeConsole()`，使 stdout 控制代碼失效 | 同步最新 `start-vs-code.ps1`；新版已移除 `FreeConsole()` |
 | `找不到 .codelk/local/secrets.env，將只使用行程環境變數。`（黃色警告） | 專案沒有 `secrets.env` | 複製範本並填入金鑰（見第 5 節）；若確實要用 process env 可忽略 |
 | `未定義的變數 ${VAR}（secrets.env 與行程環境皆無值）；保留佔位符不展開。`（黃色警告） | `mcp.json` 引用的環境變數沒有來源 | 在 `secrets.env` 加上 `VAR=...`（或確認該 MCP 不需要此鍵）；渲染不中止 |
 | `.codelk/settings/mcp.json 無法解析：...` | `mcp.json` 不是合法 JSON | 修正 JSON 後重跑 `apply-settings.ps1`（不會覆寫工具設定） |

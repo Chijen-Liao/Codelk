@@ -56,7 +56,7 @@
 | Claude Code | `pwsh -NoProfile -File start-claude.ps1 -p "Reply with exactly OK"` | `OK`，exit 0；連跑兩次皆無「渲染產物需重建」 | `.claude/` 產生 `.claude.json`（含執行期欄位 `firstStartTime`、`pluginUsage` 等）、`projects/E--Codelk-dist-healthcheck-20261225`、`sessions/`；`%USERPROFILE%\.claude` 未新增 session；執行中 `activeSessions` 為 `[{"tool":"claude","pid":…}]`，結束後 `[]` |
 | Codex CLI | `pwsh -NoProfile -File start-codex.ps1 exec "Reply with exactly OK and nothing else." < /dev/null` | `model: gpt-6.2-sol`、`provider: codelk`、`OK`，exit 0；第二次無「渲染產物需重建」 | `.codex/` 下產生 `logs_*.sqlite`、`goals_*.sqlite`、`installation_id`、`skills/` 等；`%USERPROFILE%\.codex` 未寫入本次設定；`activeSessions` 執行中被拒絕期間有登錄、結束後 `[]` |
 | Gemini CLI | `pwsh -NoProfile -File start-gemini.ps1 -p "Reply with exactly OK and nothing else."` | `OK`，exit 0；第二次無「渲染產物需重建」 | `.gemini/` 產生 `history/`、`projects.json`、`installation_id`、`tmp/`；`%USERPROFILE%\.gemini` 未寫入；`activeSessions` 追蹤到實際子 `node.exe` PID（例 `[{"tool":"gemini","pid":…}]`），結束後 `[]` |
-| VS Code | `pwsh -NoProfile -File start-vs-code.ps1` | **拒絕路徑**（符合設計）：`ERROR: 偵測到既存 VS Code 進程（PIDs: 5792, 10752, …）；請先完全結束 VS Code 再執行本腳本。` exit 1；鎖已釋放（無 `.sync.lock` 殘留） | 本機有 14 個真實 `Code` 進程（含承載本次工作階段的 VS Code），啟動器正確拒絕。**真實放行未測**（見第七節） |
+| VS Code | `pwsh -NoProfile -File start-vs-code.ps1` | **拒絕路徑**（符合設計）：`ERROR: 偵測到既存 VS Code 進程（PIDs: 5792, 10752, …）；請先完全結束 VS Code 再執行本腳本。` exit 1；鎖已釋放（無 `.sync.lock` 殘留）。關閉所有 VS Code 後補測**真實放行**：終端印出 `VS Code 已啟動（isolated, pid 25532）。`，exit 0，無 `[main …]` log 外洩 | 放行實測：`activeSessions` 登錄 `vs-code (pid 26992/25532)`（含 `processStartTime`）；新視窗終端確認 `CLAUDE_CONFIG_DIR=<專案>\.claude`、`CODEX_HOME=<專案>\.codex`、`GEMINI_CLI_HOME=<專案>`、`GEMINI_CLI_TRUST_WORKSPACE=true`、`GEMINI_CLI_AUTH_OVERRIDE=gemini-api-key`、`CODELK_API_KEY` 有值、`ANTHROPIC_MODEL=deepseek-v4.1-flash-ext`、`GEMINI_MODEL=gemini-4-neon`；會話存活期間 `apply-settings.ps1` 回 `ERROR: 專案仍有活躍會話：vs-code (pid 26760)；請先結束後再執行。`；關閉視窗後 `Code` 進程數 0、`activeSessions` 自動清空、`apply-settings.ps1` 回 `UNCHANGED` |
 
 ### 2.1 併發保護（以真實 Gemini 執行中驗證）
 
@@ -101,6 +101,8 @@
 | 6 | `seed-project.ps1` 預設 `-FrameworkDir` 多跳一層 | 不帶 `-FrameworkDir` 時 `找不到 framework 的 role.json：…\dist\role.json` | 改為 `Split-Path -Parent $PSScriptRoot`（`scripts/` 上一層即 framework 根），help 文字同步 |
 | 7 | `export-role.ps1` 列出已刪除但未 staged 的追蹤檔 | 刪除 `docs/{framework,project}/.gitkeep` 後 `ERROR: 來源檔不存在` | `Get-SourceFiles` 對 `git ls-files --cached` 條目加磁碟存在性過濾 |
 | 8 | Windows CLI Shim 解析（外部規範回饋） | 裸名稱 `Get-Command` 在 Windows 會優先回傳 npm 的 `.ps1` 墊片（`ExternalScript`），直接交給 `Start-Process` 會觸發 `Win32 錯誤 193`（本機 `gemini` 即解析為 `gemini.ps1`） | 四支啟動器 `Resolve-CliCommand`／`Find-CodeExe` 改為顯式 `Get-Command -Name @("$Name.exe", "$Name.cmd") -CommandType Application`（`.exe` 優先）；僅有 `.ps1` 時改以目前 PowerShell `-NoProfile -File <shim>` 啟動。`.codelk/rules/powershell-standards.md` 新增 §6；`lint-ps.ps1` 新增 `CLI-001`；另修正 5 處 `git`／`pwsh` 裸名稱查詢（`export-role`／`migrate-v02`／`seed-project`／`sync-shared`／`codelk-common`） |
+| 9 | `start-vs-code.ps1` 成功訊息被吞（VS Code 真實放行補測發現） | 啟動成功但終端未印出「VS Code 已啟動（isolated, pid N）」：啟動前呼叫的 `FreeConsole()` 使主控台 stdout 控制代碼失效（`GetFileType` 由 2 變 0） | 移除 `FreeConsole()`（`DETACHED_PROCESS` 本身已足夠）；`templates/framework/start-vs-code.ps1.example` 同步 |
+| 10 | `start-vs-code.ps1` 啟動後 Electron log 汙染啟動者終端（VS Code 真實放行補測發現） | 終端出現大量 `[main …]`／`update#setState` log：Electron 主行程預設 `AttachConsole(-1)` 附著回啟動者主控台（`STARTF_USESTDHANDLES`＝0／INVALID 皆無法阻止） | 啟動時設 `ELECTRON_NO_ATTACH_CONSOLE=1`；只影響 Code.exe 主行程 console 附著，不影響 GUI／整合終端；`docs/manual.md` 環境變數表與疑難排解同步 |
 
 > 修復後：`lint-ps.ps1` 雙版本 `Scanned 18 file(s), 0 issue(s)`；三 profile 重派生 `Audit : PASS`；`sync-framework` 已把修正同步進 healthcheck 專案（`tx-20261225-8c0b`，再次執行 `UP-TO-DATE`）。
 > Shim 修正後的再次真機驗證：`pwsh` 與 `powershell.exe` 下 `start-claude.ps1`、`start-codex.ps1`、`start-gemini.ps1` 皆回 `OK`（exit 0）；`start-vs-code.ps1` 仍正確拒絕（既有 Code 進程）；`activeSessions` 於結束後為 `[]`。另以暫存 `.ps1` 墊片（僅有 `.ps1`、無 `.exe`／`.cmd`）驗證 fallback：兩版 PowerShell 皆以 `-NoProfile -File` 啟動成功並回傳墊片 exit code。
@@ -118,7 +120,7 @@
 
 | 項目 | 原因／備註 |
 |---|---|
-| `start-vs-code.ps1` 真實放行 | 體檢當下本機有 14 個真實 `Code` 進程（含承載工作階段的 VS Code），依設計拒絕。放行路徑先前以假 `Code.exe` 驗證過；**建議發布前在關閉 VS Code 的環境做一次真實放行** |
+| `start-vs-code.ps1` 真實放行 | 已於關閉所有 VS Code 後補測通過（見第二節）；補測揭露缺陷 #9／#10（`FreeConsole()` 吞掉成功訊息、Electron log 汙染終端），已修復並同步範本與 healthcheck 專案 |
 | `migrate-v02.ps1` | 真機無 0.2.0 舊專案；沿用合成 fixture 的三場景結果（見 CHANGELOG／先前提交） |
 | `install-global.ps1` 真實寫入／`-Uninstall` | 依決策只跑 `-Preview`；寫入與還原路徑已在沙盒 `-TargetHome` 測通 |
 | Anthropic `/v1/models` | 閘道回 404，屬端點能力限制；腳本退化行為（exit 0、其他 provider 保留、無金鑰輸出）已驗證 |
@@ -127,6 +129,6 @@
 ## 八、結論
 
 - 第 1 層（派生／播種／渲染／零明文）全數通過。
-- 第 2 層：Claude Code、Codex CLI、Gemini CLI 皆以**真實端點與金鑰**完成推論、隔離目錄正確、會話追蹤與併發拒絕正確、雙 PowerShell 版本一致；VS Code 正確執行單一主進程拒絕（真實放行留待關閉 VS Code 後補測）。
+- 第 2 層：Claude Code、Codex CLI、Gemini CLI 皆以**真實端點與金鑰**完成推論、隔離目錄正確、會話追蹤與併發拒絕正確、雙 PowerShell 版本一致；VS Code 正確執行單一主進程拒絕，並於關閉所有 VS Code 後補測通過真實放行（隔離變數、會話登錄、併發拒絕、關閉後自動清理皆正確）。
 - 第 3 層：`sync-models`、雙通道 UP-TO-DATE、`install-global -Preview` 通過；真實 `%USERPROFILE%` 零寫入。
-- 體檢揭露並已修復 7 項缺陷（渲染驗校、Codex／Gemini 隔離引導、跨版本 JSON 雜湊、`mcp.json={}` 邊界、`seed-project` 預設路徑、`export-role` 來源清單）。
+- 體檢揭露並已修復 10 項缺陷（渲染驗校、Codex／Gemini 隔離引導、跨版本 JSON 雜湊、`mcp.json={}` 邊界、`seed-project` 預設路徑、`export-role` 來源清單、Windows CLI Shim 解析、VS Code 啟動輸出被吞與 Electron log 汙染終端）。

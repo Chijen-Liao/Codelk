@@ -106,10 +106,7 @@ public static class CodelkDetachLauncher {
     }
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     static extern bool CreateProcessW(string app, System.Text.StringBuilder cmdLine, IntPtr pa, IntPtr ta, bool inherit, uint flags, IntPtr env, string cwd, ref STARTUPINFO si, out PROCESS_INFORMATION pi);
-    [DllImport("kernel32.dll", SetLastError = true)]
-    static extern bool FreeConsole();
     public static int StartDetached(string exe, string args, string cwd, out int err) {
-        FreeConsole();
         STARTUPINFO si = new STARTUPINFO();
         si.cb = Marshal.SizeOf(typeof(STARTUPINFO));
         PROCESS_INFORMATION pi;
@@ -195,6 +192,9 @@ try {
     if (-not [string]::IsNullOrWhiteSpace((Get-CodelkValue -Secrets $secrets -Name 'GEMINI_API_KEY'))) {
         [System.Environment]::SetEnvironmentVariable('GEMINI_CLI_AUTH_OVERRIDE', 'gemini-api-key')
     }
+    # Electron 主行程預設會 AttachConsole(-1) 附著到啟動者主控台，把主行程 log 印進使用者終端；
+    # 設此變數讓隔離啟動的 Code.exe 不附著主控台（僅影響主行程 console 附著，不影響 GUI／整合終端）。
+    [System.Environment]::SetEnvironmentVariable('ELECTRON_NO_ATTACH_CONSOLE', '1')
 
     $newPid = Start-DetachedProcess -ExePath $codeExe -ArgumentLine ('"' + $script:Root + '"') -WorkingDirectory $script:Root
     if ($newPid -lt 0) {

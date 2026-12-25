@@ -7,7 +7,7 @@
 
 ## 一、定位
 
-本目錄是**母版（template）**：一棵目錄樹涵蓋 v9 三庫（對應 profile：`framework`、`shared`、`project`）所需的全部檔案位置。**Git 分開版控**：由 [scripts/export-role.ps1](scripts/export-role.ps1)（待實作）依 [role.json](role.json) 的 profile 裁切、hoist、坍縮身份，派生各庫獨立倉庫。
+本目錄是**母版（template）**：一棵目錄樹涵蓋 v9 三庫（對應 profile：`framework`、`shared`、`project`）所需的全部檔案位置。**Git 分開版控**：由 [scripts/export-role.ps1](scripts/export-role.ps1) 依 [role.json](role.json) 的 profile 裁切、hoist、坍縮身份，派生各庫獨立倉庫。
 
 規格依據：`E:\Codelk-Docs\ARCHITECTURE-v9.md`（以下稱 v9）。
 
@@ -161,7 +161,7 @@ v9 以 `.codelk/eco/` 與 `.codelk/project/` 兩個獨立子資料夾區分「�
 3. **`start-*.ps1`、`.codelk/bin/*.ps1`、`scripts/*.ps1` 的內容**：均已完成實作（取代早期 `# TODO` 佔位），且全數通過 `.codelk/scripts/lint-ps.ps1` 靜態檢查。
 4. **`.claude/`、`.codex/`、`.gemini/` 運行殼子目錄**：僅最小合法佔位，不入庫；其餘由啟動器／`apply-settings.ps1` 寫入。
 5. **`.codelk/local/` 狀態檔**：`secrets.env`、`models-cache.json`、`render-state.json`、`.sync.lock`、`migration-state.json` 由執行期腳本建立。
-6. **`.codelk/rules/`、`.codelk/skills/`、`.codelk/roles/` 內容**：空目錄佔位；規則、技能、角色待實際需要時撰寫。
+6. **`.codelk/rules/`、`.codelk/skills/`、`.codelk/roles/` 內容**：`.codelk/rules/powershell-standards.md` 已建立（`AGENTS.md` 規則索引引用）；其餘規則、技能、角色仍為空目錄佔位，待實際需要時撰寫。`.codelk/scripts/lint-ps.ps1` 為 PowerShell 靜態檢查器（母版與 project 可用；framework 不含）。
 7. **三庫另兩庫的實體倉庫**：v9 的 `Codelk-VS 1.0.0` 與 `Codelk-Ecosystem` 不在本目錄；對應本母版的 `framework`／`shared` profile，由 `export-role.ps1` 派生或他處建立（本機 `Codelk-VS` 仍 0.2.0）。
 
 ### 待處置
