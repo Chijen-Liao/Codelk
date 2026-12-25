@@ -78,9 +78,26 @@ function ConvertTo-QuotedArgument {
 
 function Resolve-CliCommand {
     param([string]$Name)
-    $cmd = Get-Command -Name $Name -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-    if ($null -ne $cmd) { return [string]$cmd.Source }
-    return ''
+    # 實體執行檔與批次檔優先（.exe → .cmd）：不可直接以裸名稱查詢，否則 Windows 會優先回傳 npm 的 .ps1 墊片，
+    # 直接把 .ps1 交給 Start-Process 會觸發 Win32 錯誤 193。
+    $app = @(Get-Command -Name @(($Name + '.exe'), ($Name + '.cmd')) -CommandType Application -ErrorAction SilentlyContinue) | Select-Object -First 1
+    if ($null -ne $app) {
+        return [pscustomobject]@{ FilePath = [string]$app.Source; PrefixArgs = [string[]]@() }
+    }
+    # 僅有 .ps1 墊片（ExternalScript）時：改以目前 PowerShell 執行檔 -NoProfile -File <shim> 啟動，嚴禁當成 Win32 執行檔。
+    $shim = Get-Command -Name ($Name + '.ps1') -ErrorAction SilentlyContinue | Where-Object { $_.CommandType -eq 'ExternalScript' } | Select-Object -First 1
+    if ($null -ne $shim) {
+        $psExe = ''
+        try { $psExe = (Get-Process -Id $PID).Path } catch { $psExe = '' }
+        if ([string]::IsNullOrEmpty($psExe) -or -not [System.IO.File]::Exists($psExe)) {
+            $psCmd = @(Get-Command -Name @('pwsh.exe', 'powershell.exe') -CommandType Application -ErrorAction SilentlyContinue) | Select-Object -First 1
+            if ($null -ne $psCmd) { $psExe = [string]$psCmd.Source }
+        }
+        if (-not [string]::IsNullOrEmpty($psExe)) {
+            return [pscustomobject]@{ FilePath = $psExe; PrefixArgs = [string[]]@('-NoProfile', '-File', [string]$shim.Source) }
+        }
+    }
+    return $null
 }
 
 function Resolve-ActualProcessId {
@@ -120,8 +137,8 @@ try {
         }
     }
 
-    $exePath = Resolve-CliCommand -Name $script:CliCommandName
-    if ([string]::IsNullOrEmpty($exePath)) {
+    $cli = Resolve-CliCommand -Name $script:CliCommandName
+    if ($null -eq $cli) {
         Stop-Launch ('找不到 CLI 指令：{0}（請確認已安裝並在 PATH 中）。' -f $script:ToolName)
     }
 
@@ -166,6 +183,7 @@ try {
     }
 
     $cliArgs = @()
+    foreach ($a in $cli.PrefixArgs) { $cliArgs += [string]$a }
     foreach ($a in $script:ExtraArgs) { $cliArgs += [string]$a }
     foreach ($a in $args) { $cliArgs += [string]$a }
     $quoted = New-Object System.Collections.ArrayList
@@ -173,7 +191,7 @@ try {
     $argLine = ($quoted.ToArray() -join ' ')
 
     $spArgs = @{
-        FilePath         = $exePath
+        FilePath         = $cli.FilePath
         WorkingDirectory = $script:Root
         PassThru         = $true
         NoNewWindow      = $true

@@ -9,6 +9,7 @@
     3. 禁用 Cmdlet／語法：Get-Content、Set-Content、Out-File、ConvertFrom-Json -AsHashtable，
        以及 PS 7+ 專屬語法（??、??=、三元運算子）
     4. 路徑安全：Test-Path、Copy-Item、Remove-Item、Get-Item、Get-ChildItem 須帶 -LiteralPath
+    5. CLI Shim 防呆：Get-Command 的 -Name 不可為裸變數（須顯式組合 .exe／.cmd 等副檔名）
 .PARAMETER Root
   掃描根目錄；預設為本腳本所在目錄往上兩層（倉庫根）。
 .NOTES
@@ -172,6 +173,58 @@ function Test-PsFile {
             }
             if (-not $hasLiteral) {
                 Add-Issue -List $Issues -Rel $rel -Line $line -Rule 'PATH-001' -Message ("{0} 呼叫未帶 -LiteralPath" -f $short)
+            }
+        }
+        if ($lower -eq 'get-command') {
+            # CLI-001：Get-Command 的 -Name 必須顯式帶副檔名（.exe／.cmd）或需經 PowerShell 啟動 .ps1 墊片；
+            # 裸變數或裸名稱在 Windows 會優先回傳 npm 的 .ps1 墊片（ExternalScript），不可直接交給 Start-Process。
+            $elems = @($c.CommandElements)
+            $nameArg = $null
+            $isParam = $false
+            for ($i = 1; $i -lt $elems.Count; $i++) {
+                $el = $elems[$i]
+                if ($el -is [System.Management.Automation.Language.CommandParameterAst]) {
+                    if ($el.ParameterName -ieq 'Name') {
+                        if ($i + 1 -lt $elems.Count) { $nameArg = $elems[$i + 1] }
+                        $isParam = $true
+                        break
+                    }
+                    $isParam = $true
+                    continue
+                }
+                if (-not $isParam) {
+                    # 位置參數：第一個非參數元素即 -Name 的值
+                    $nameArg = $el
+                    $isParam = $true
+                    continue
+                }
+            }
+            $bare = $false
+            if ($null -ne $nameArg) {
+                if ($nameArg -is [System.Management.Automation.Language.VariableExpressionAst]) {
+                    $bare = $true
+                } elseif ($nameArg -is [System.Management.Automation.Language.StringConstantExpressionAst]) {
+                    if ($nameArg.Value -notmatch '\.(exe|cmd|bat|com|ps1)$') { $bare = $true }
+                } elseif ($nameArg -is [System.Management.Automation.Language.ExpandableStringExpressionAst]) {
+                    if ($nameArg.Value -notmatch '\.(exe|cmd|bat|com|ps1)$') { $bare = $true }
+                } elseif ($nameArg -is [System.Management.Automation.Language.ArrayExpressionAst] -or
+                          $nameArg -is [System.Management.Automation.Language.ArrayLiteralAst]) {
+                    $items = @()
+                    if ($nameArg -is [System.Management.Automation.Language.ArrayExpressionAst]) {
+                        if ($null -ne $nameArg.SubExpression) { $items = @($nameArg.SubExpression.Statements | ForEach-Object { $_.PipelineElements[0].Expression }) }
+                    } else {
+                        $items = @($nameArg.Elements)
+                    }
+                    foreach ($it in $items) {
+                        if ($it -is [System.Management.Automation.Language.VariableExpressionAst]) { $bare = $true }
+                        elseif ($it -is [System.Management.Automation.Language.StringConstantExpressionAst]) {
+                            if ($it.Value -notmatch '\.(exe|cmd|bat|com|ps1)$') { $bare = $true }
+                        }
+                    }
+                }
+            }
+            if ($bare) {
+                Add-Issue -List $Issues -Rel $rel -Line $line -Rule 'CLI-001' -Message 'Get-Command 的 -Name 必須顯式帶副檔名（如 ($Name + ''.exe'')／($Name + ''.cmd'')）；.ps1 墊片須改以 PowerShell -NoProfile -File 啟動'
             }
         }
     }

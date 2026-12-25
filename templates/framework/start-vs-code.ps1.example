@@ -68,7 +68,8 @@ function Stop-Launch {
 
 
 function Find-CodeExe {
-    $codeCmd = Get-Command -Name 'code' -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    # 顯式查詢 .cmd／.exe 墊片（裸名稱在 Windows 可能回傳 .ps1 ExternalScript）
+    $codeCmd = @(Get-Command -Name @('code.cmd', 'code.exe') -CommandType Application -ErrorAction SilentlyContinue) | Select-Object -First 1
     if ($null -eq $codeCmd) { return '' }
     $cmdDir = Split-Path -Parent $codeCmd.Source
     $candidates = @(

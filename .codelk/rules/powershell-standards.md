@@ -27,3 +27,10 @@
 ## 5. 執行與自動化檢查契約
 - **禁止使用 `-ExecutionPolicy Bypass`**：執行或測試任何 `.ps1` 腳本時，統一使用 `pwsh -NoProfile -File <path>` 與 `powershell.exe -NoProfile -File <path>`（不加 `-ExecutionPolicy Bypass`，避免觸發環境安全策略攔截）。
 - **交付前強制靜態檢查**：每次新增或修改任何 `.ps1` / `.ps1.example` 後，必須主動執行 `pwsh -NoProfile -File .codelk/scripts/lint-ps.ps1`，確認退出碼為 0 後方可交付。
+
+## 6. Windows 外部 CLI 啟動與 Shim 解析防呆
+- **禁止直接將無副檔名的 `Get-Command` 結果傳給 `Start-Process`**：Windows 環境下透過 npm 安裝的全域工具（如 `codex`、`gemini`、`claude`）會同時產生 `.cmd` 與 `.ps1` 墊片（Shim），且 `Get-Command` 會優先返回 `.ps1`（`ExternalScript`）。直接將 `.ps1` 傳入 `Start-Process -FilePath` 會觸發 `Win32 錯誤 193（%1 不是有效的 Win32 應用程式）`。
+- **標準解析做法**：
+  1. 解析外部執行檔時，必須顯式優先查詢實體執行檔與批次檔：`Get-Command "$Name.exe", "$Name.cmd" -ErrorAction SilentlyContinue | Select-Object -First 1`（依序優先 `.exe`、其次 `.cmd`）。
+  2. 若確實只能取得 `.ps1`（`CommandType -eq 'ExternalScript'`），必須改以當前 PowerShell 執行檔（`pwsh` 或 `powershell.exe`）搭配 `-NoProfile -File <shimPath>` 啟動，嚴禁直接當作 Win32 可執行檔拉起。
+- **靜態檢查**：`.codelk/scripts/lint-ps.ps1` 以 `CLI-001` 檢查 `Get-Command` 的 `-Name` 是否為裸變數（未顯式組合副檔名），避免回歸。

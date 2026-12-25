@@ -514,7 +514,7 @@ function Find-SecretHits {
 function Invoke-SecretScan {
     param([string]$ProjDir)
     $violations = New-Object System.Collections.ArrayList
-    $gitCmd = Get-Command -Name 'git' -ErrorAction SilentlyContinue
+    $gitCmd = Get-Command -Name 'git.exe' -CommandType Application -ErrorAction SilentlyContinue
     $hasGitRepo = ([System.IO.Directory]::Exists([System.IO.Path]::Combine($ProjDir, '.git'))) -and ($null -ne $gitCmd)
 
     $scanText = {

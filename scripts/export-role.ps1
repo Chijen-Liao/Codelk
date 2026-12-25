@@ -147,7 +147,7 @@ function Get-HoistedPath {
 
 function Get-SourceFiles {
     param([string]$RootPath)
-    $gitCmd = Get-Command -Name 'git' -ErrorAction SilentlyContinue
+    $gitCmd = Get-Command -Name 'git.exe' -CommandType Application -ErrorAction SilentlyContinue
     if ($null -ne $gitCmd) {
         $gitOut = & git -C $RootPath -c core.quotepath=false ls-files --cached --others --exclude-standard 2>$null
         if ($LASTEXITCODE -eq 0) {

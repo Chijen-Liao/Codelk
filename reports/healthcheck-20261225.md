@@ -100,8 +100,10 @@
 | 5 | `mcp.json = {}` 時 JSON 設定檔不建立 | 渲染跳過建檔但 `render-state.json` 已記受控雜湊 → 下次驗校回報 `output missing` | `apply-settings.ps1` 移除 `DocIsEmpty` 跳過，一律建立含 `"mcpServers": {}` 的檔案；JSON 渲染改為「受控內容相同即 `UNCHANGED`」 |
 | 6 | `seed-project.ps1` 預設 `-FrameworkDir` 多跳一層 | 不帶 `-FrameworkDir` 時 `找不到 framework 的 role.json：…\dist\role.json` | 改為 `Split-Path -Parent $PSScriptRoot`（`scripts/` 上一層即 framework 根），help 文字同步 |
 | 7 | `export-role.ps1` 列出已刪除但未 staged 的追蹤檔 | 刪除 `docs/{framework,project}/.gitkeep` 後 `ERROR: 來源檔不存在` | `Get-SourceFiles` 對 `git ls-files --cached` 條目加磁碟存在性過濾 |
+| 8 | Windows CLI Shim 解析（外部規範回饋） | 裸名稱 `Get-Command` 在 Windows 會優先回傳 npm 的 `.ps1` 墊片（`ExternalScript`），直接交給 `Start-Process` 會觸發 `Win32 錯誤 193`（本機 `gemini` 即解析為 `gemini.ps1`） | 四支啟動器 `Resolve-CliCommand`／`Find-CodeExe` 改為顯式 `Get-Command -Name @("$Name.exe", "$Name.cmd") -CommandType Application`（`.exe` 優先）；僅有 `.ps1` 時改以目前 PowerShell `-NoProfile -File <shim>` 啟動。`.codelk/rules/powershell-standards.md` 新增 §6；`lint-ps.ps1` 新增 `CLI-001`；另修正 5 處 `git`／`pwsh` 裸名稱查詢（`export-role`／`migrate-v02`／`seed-project`／`sync-shared`／`codelk-common`） |
 
-> 修復後：`lint-ps.ps1` 雙版本 `Scanned 18 file(s), 0 issue(s)`；三 profile 重派生 `Audit : PASS`；`sync-framework` 已把修正同步進 healthcheck 專案。
+> 修復後：`lint-ps.ps1` 雙版本 `Scanned 18 file(s), 0 issue(s)`；三 profile 重派生 `Audit : PASS`；`sync-framework` 已把修正同步進 healthcheck 專案（`tx-20261225-8c0b`，再次執行 `UP-TO-DATE`）。
+> Shim 修正後的再次真機驗證：`pwsh` 與 `powershell.exe` 下 `start-claude.ps1`、`start-codex.ps1`、`start-gemini.ps1` 皆回 `OK`（exit 0）；`start-vs-code.ps1` 仍正確拒絕（既有 Code 進程）；`activeSessions` 於結束後為 `[]`。另以暫存 `.ps1` 墊片（僅有 `.ps1`、無 `.exe`／`.cmd`）驗證 fallback：兩版 PowerShell 皆以 `-NoProfile -File` 啟動成功並回傳墊片 exit code。
 
 ## 六、手冊交付（第一階段）
 

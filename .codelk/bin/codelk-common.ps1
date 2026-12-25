@@ -539,7 +539,7 @@ function Invoke-ApplySettings {
     $psExe = ''
     try { $psExe = (Get-Process -Id $PID).Path } catch { $psExe = '' }
     if ([string]::IsNullOrEmpty($psExe) -or -not [System.IO.File]::Exists($psExe)) {
-        $pwshCmd = Get-Command -Name 'pwsh' -ErrorAction SilentlyContinue
+        $pwshCmd = Get-Command -Name 'pwsh.exe' -CommandType Application -ErrorAction SilentlyContinue
         if ($null -ne $pwshCmd) { $psExe = $pwshCmd.Source } else { $psExe = 'powershell.exe' }
     }
     & $psExe -NoProfile -File $applyPath -LockHeld
