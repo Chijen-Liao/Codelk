@@ -22,7 +22,7 @@ $script:Root = $PSScriptRoot
 $script:LockPath = ''
 $script:AcquiredLock = $false
 $script:ExitCode = 0
-$script:RendererVersion = '1.0.0'
+$script:RendererVersion = '1.1.0'
 $script:ManagedStart = '<!-- CODELK:MANAGED:START -->'
 $script:ManagedEnd = '<!-- CODELK:MANAGED:END -->'
 
@@ -162,6 +162,8 @@ try {
 
     $cliArgs = @()
     foreach ($a in $script:ExtraArgs) { $cliArgs += [string]$a }
+    $bootstrapArgs = @(Get-CodexBootstrapArgs -Secrets $secrets)
+    foreach ($a in $bootstrapArgs) { $cliArgs += [string]$a }
     foreach ($a in $args) { $cliArgs += [string]$a }
     $quoted = New-Object System.Collections.ArrayList
     foreach ($a in $cliArgs) { [void]$quoted.Add((ConvertTo-QuotedArgument -Value $a)) }

@@ -8,12 +8,32 @@
 
 | 文件 | 內容 |
 |---|---|
+| [docs/manual.md](docs/manual.md) | **操作手冊（母版總手冊）**：快速開始、概念模型、所有腳本用法、疑難排解、參數與檔案速查 |
+| [docs/framework/USER-GUIDE.md](docs/framework/USER-GUIDE.md) | framework 倉庫使用者手冊（派生時 hoist 為 `docs/USER-GUIDE.md`） |
+| [docs/project/USER-GUIDE.md](docs/project/USER-GUIDE.md) | project（業務專案）使用者手冊（派生時 hoist 為 `docs/USER-GUIDE.md`） |
 | [STRUCTURE.md](STRUCTURE.md) | 目錄地圖、角色歸屬速查 |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | 架構決策與取捨（ADR）、v9 對照 |
 | [docs/derivation.md](docs/derivation.md) | 角色身分證（role.json）與派生規則 |
 | [CHANGELOG.md](CHANGELOG.md) | 變更歷史（倒序，最新置頂） |
 | [AGENTS.md](AGENTS.md) | 給 AI 代理的規則入口（`CODELK:MANAGED` 受控區塊） |
 | [role.json](role.json) | 機器可讀的 profile 定義（單一真實來源） |
+
+### 快速開始
+
+```powershell
+# 1. 派生三個 profile（輸出至 dist/<role>/）
+pwsh -NoProfile -File scripts/export-role.ps1 -Role framework
+pwsh -NoProfile -File scripts/export-role.ps1 -Role shared
+pwsh -NoProfile -File scripts/export-role.ps1 -Role project
+
+# 2. 由 framework 播種業務專案
+pwsh -NoProfile -File dist/framework/scripts/seed-project.ps1 -TargetDir E:\MyProject
+
+# 3. 在 E:\MyProject\.codelk\local\secrets.env 填入金鑰後，於專案根啟動
+pwsh -NoProfile -File start-claude.ps1
+```
+
+完整步驟、參數與疑難排解見 [docs/manual.md](docs/manual.md)。
 
 ## 三個 profile
 

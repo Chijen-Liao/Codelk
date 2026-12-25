@@ -13,7 +13,7 @@ $ErrorActionPreference = 'Stop'
 $script:Utf8NoBom = [System.Text.UTF8Encoding]::new($false)
 $script:AcquiredLock = $false
 $script:LockPath = ''
-$script:RendererVersion = '1.0.0'
+$script:RendererVersion = '1.1.0'
 $script:ManagedStart = '<!-- CODELK:MANAGED:START -->'
 $script:ManagedEnd = '<!-- CODELK:MANAGED:END -->'
 
@@ -96,6 +96,122 @@ function Get-FileSha256 {
     } finally {
         $sha.Dispose()
     }
+}
+
+function ConvertTo-CanonicalJsonString {
+    # 產生與 PowerShell 版本無關的 JSON 字串字面值（不轉義 & < > '，非 ASCII 原樣輸出）
+    param([string]$Text)
+    $sb = New-Object System.Text.StringBuilder
+    [void]$sb.Append('"')
+    foreach ($ch in $Text.ToCharArray()) {
+        $code = [int]$ch
+        if ($ch -eq '"') { [void]$sb.Append('\"') }
+        elseif ($ch -eq '\') { [void]$sb.Append('\\') }
+        elseif ($code -eq 8) { [void]$sb.Append('\b') }
+        elseif ($code -eq 9) { [void]$sb.Append('\t') }
+        elseif ($code -eq 10) { [void]$sb.Append('\n') }
+        elseif ($code -eq 12) { [void]$sb.Append('\f') }
+        elseif ($code -eq 13) { [void]$sb.Append('\r') }
+        elseif ($code -lt 32) { [void]$sb.Append(('\u{0:x4}' -f $code)) }
+        else { [void]$sb.Append($ch) }
+    }
+    [void]$sb.Append('"')
+    return $sb.ToString()
+}
+
+function ConvertTo-CanonicalJson {
+    # 確定性 JSON 序列化：物件鍵以 Ordinal 排序、無多餘空白；
+    # 目的為跨 PowerShell 5.1 / 7 產生相同字串，供受控內容雜湊使用。
+    param([object]$Value)
+    if ($null -eq $Value) { return 'null' }
+    if ($Value -is [string]) { return (ConvertTo-CanonicalJsonString -Text ([string]$Value)) }
+    if ($Value -is [bool]) {
+        if ($Value) { return 'true' }
+        return 'false'
+    }
+    if ($Value -is [int] -or $Value -is [long] -or $Value -is [double] -or $Value -is [decimal] -or $Value -is [single]) {
+        return [System.Convert]::ToString($Value, [System.Globalization.CultureInfo]::InvariantCulture)
+    }
+    if ($Value -is [System.Collections.IDictionary]) {
+        $keys = New-Object System.Collections.ArrayList
+        foreach ($k in $Value.Keys) { [void]$keys.Add([string]$k) }
+        $keys.Sort([System.StringComparer]::Ordinal)
+        $parts = New-Object System.Collections.ArrayList
+        foreach ($k in $keys) {
+            [void]$parts.Add((ConvertTo-CanonicalJsonString -Text $k) + ':' + (ConvertTo-CanonicalJson -Value $Value[$k]))
+        }
+        return ('{' + ($parts.ToArray() -join ',') + '}')
+    }
+    if ($Value -is [System.Collections.IEnumerable]) {
+        $items = New-Object System.Collections.ArrayList
+        foreach ($item in $Value) {
+            [void]$items.Add((ConvertTo-CanonicalJson -Value $item))
+        }
+        return ('[' + ($items.ToArray() -join ',') + ']')
+    }
+    $props = @($Value.PSObject.Properties | Where-Object { $_.MemberType -eq 'NoteProperty' })
+    $names = New-Object System.Collections.ArrayList
+    foreach ($p in $props) { [void]$names.Add([string]$p.Name) }
+    $names.Sort([System.StringComparer]::Ordinal)
+    $parts = New-Object System.Collections.ArrayList
+    foreach ($n in $names) {
+        $pv = Get-Prop -Object $Value -Name $n
+        [void]$parts.Add((ConvertTo-CanonicalJsonString -Text $n) + ':' + (ConvertTo-CanonicalJson -Value $pv))
+    }
+    return ('{' + ($parts.ToArray() -join ',') + '}')
+}
+
+function Get-CanonicalJsonHash {
+    # 受控 JSON 內容的雜湊（與 PowerShell 版本無關）
+    param([object]$Value)
+    $text = ConvertTo-CanonicalJson -Value $Value
+    return ('sha256:' + (Get-Sha256Hex -Text ($text + "`n")))
+}
+
+function Get-CodelkValue {
+    # secrets.env 優先，其次行程環境變數（與 sync-models / install-global 的讀取順序一致）
+    param(
+        [object]$Secrets,
+        [string]$Name
+    )
+    if ($null -ne $Secrets -and $Secrets.Contains($Name)) {
+        $v = [string]$Secrets[$Name]
+        if (-not [string]::IsNullOrWhiteSpace($v)) { return $v.Trim() }
+    }
+    $envVal = [System.Environment]::GetEnvironmentVariable($Name)
+    if (-not [string]::IsNullOrWhiteSpace($envVal)) { return $envVal.Trim() }
+    return ''
+}
+
+function Get-CodexBootstrapArgs {
+    # 由 secrets.env 產生 Codex CLI 的非機密啟動參數（-c 旗標）：
+    #   model / model_provider / [model_providers.codelk]（端點與 env_key 名稱，不含金鑰值）
+    #   以及本專案目錄的 trust_level = "trusted"（隔離 CODEX_HOME 為專案專屬）
+    param([object]$Secrets)
+    $list = New-Object System.Collections.ArrayList
+    $model = Get-CodelkValue -Secrets $Secrets -Name 'CODEX_MODEL'
+    if ([string]::IsNullOrWhiteSpace($model)) { $model = Get-CodelkValue -Secrets $Secrets -Name 'OPENAI_MODEL' }
+    $baseUrl = Get-CodelkValue -Secrets $Secrets -Name 'OPENAI_BASE_URL'
+    if (-not [string]::IsNullOrWhiteSpace($model)) {
+        [void]$list.Add('-c')
+        [void]$list.Add(('model="{0}"' -f ($model.Replace('\', '\\').Replace('"', '\"'))))
+    }
+    if (-not [string]::IsNullOrWhiteSpace($baseUrl)) {
+        [void]$list.Add('-c')
+        [void]$list.Add('model_provider="codelk"')
+        [void]$list.Add('-c')
+        [void]$list.Add('model_providers.codelk.name="Codelk Gateway"')
+        [void]$list.Add('-c')
+        [void]$list.Add(('model_providers.codelk.base_url="{0}"' -f ($baseUrl.Replace('\', '\\').Replace('"', '\"'))))
+        [void]$list.Add('-c')
+        [void]$list.Add('model_providers.codelk.env_key="CODELK_API_KEY"')
+        [void]$list.Add('-c')
+        [void]$list.Add('model_providers.codelk.wire_api="responses"')
+    }
+    $rootEsc = $script:Root.Replace('\', '\\').Replace('"', '\"')
+    [void]$list.Add('-c')
+    [void]$list.Add(('projects."{0}".trust_level="trusted"' -f $rootEsc))
+    return @($list.ToArray())
 }
 
 function ConvertTo-IsoUtc {
@@ -361,19 +477,51 @@ function Test-RenderFresh {
         if ([string](Get-Prop -Object $render -Name 'inputHash') -ne $expectedInput) {
             [void]$reasons.Add('mcp.json changed')
         }
-        $outputs = Get-Prop -Object $render -Name 'outputs'
-        if ($null -eq $outputs) {
-            [void]$reasons.Add('render outputs missing')
+        $managed = Get-Prop -Object $render -Name 'managed'
+        if ($null -eq $managed) {
+            [void]$reasons.Add('render managed missing')
         } else {
-            foreach ($rel in @('.claude/.claude.json', '.gemini/settings.json', '.codex/config.toml')) {
-                $expectedHash = [string](Get-Prop -Object $outputs -Name $rel)
+            # JSON 工具設定：只驗證 mcpServers 受控內容（工具執行期可能改寫同檔其他欄位，屬正常）
+            foreach ($rel in @('.claude/.claude.json', '.gemini/settings.json')) {
+                $expectedHash = [string](Get-Prop -Object $managed -Name $rel)
                 $abs = [System.IO.Path]::Combine($script:Root, ($rel -replace '/', [System.IO.Path]::DirectorySeparatorChar))
                 if ($expectedHash.Length -eq 0 -or -not [System.IO.File]::Exists($abs)) {
                     [void]$reasons.Add(('output missing: ' + $rel))
+                    continue
+                }
+                $doc = $null
+                try {
+                    $doc = (Read-Text -Path $abs) | ConvertFrom-Json
+                } catch {
+                    [void]$reasons.Add(('output unparseable: ' + $rel))
+                    continue
+                }
+                $servers = Get-Prop -Object $doc -Name 'mcpServers'
+                if ($null -eq $servers) { $servers = [pscustomobject]@{} }
+                $actual = Get-CanonicalJsonHash -Value $servers
+                if ($actual -ne $expectedHash) {
+                    [void]$reasons.Add(('managed content changed: ' + $rel))
+                }
+            }
+            # Codex TOML：只驗證 # CODELK:MANAGED:START/END 受控區塊
+            $codexRel = '.codex/config.toml'
+            $codexExpected = [string](Get-Prop -Object $managed -Name $codexRel)
+            $codexAbs = [System.IO.Path]::Combine($script:Root, ($codexRel -replace '/', [System.IO.Path]::DirectorySeparatorChar))
+            if ($codexExpected.Length -eq 0 -or -not [System.IO.File]::Exists($codexAbs)) {
+                [void]$reasons.Add(('output missing: ' + $codexRel))
+            } else {
+                $codexText = Read-Text -Path $codexAbs
+                $ts = $codexText.IndexOf('# CODELK:MANAGED:START', [System.StringComparison]::Ordinal)
+                $te = -1
+                if ($ts -ge 0) { $te = $codexText.IndexOf('# CODELK:MANAGED:END', $ts, [System.StringComparison]::Ordinal) }
+                if ($ts -lt 0 -or $te -lt 0) {
+                    [void]$reasons.Add('codex managed block missing')
                 } else {
-                    $actual = 'sha256:' + (Get-FileSha256 -Path $abs)
-                    if ($actual -ne $expectedHash) {
-                        [void]$reasons.Add(('output mismatch: ' + $rel))
+                    $blockText = $codexText.Substring($ts, $te - $ts + '# CODELK:MANAGED:END'.Length)
+                    $blockText = $blockText -replace "`r`n", "`n"
+                    $actualHash = 'sha256:' + (Get-Sha256Hex -Text ($blockText + "`n"))
+                    if ($actualHash -ne $codexExpected) {
+                        [void]$reasons.Add(('managed content changed: ' + $codexRel))
                     }
                 }
             }

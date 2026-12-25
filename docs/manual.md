@@ -1,0 +1,672 @@
+# Codelk 操作手冊（母版總手冊）
+
+> 定位：**母版維護者與首次接觸 Codelk 體系的人的完整操作手冊**。位於 `docs/` 根層，比照 [docs/derivation.md](derivation.md) 屬於母版專屬文件，執行 `scripts/export-role.ps1` 派生時**不會**隨任何 profile 帶走。
+> 派生倉庫各自的使用手冊：framework 倉庫的 `docs/USER-GUIDE.md`（來源：[docs/framework/USER-GUIDE.md](framework/USER-GUIDE.md)）、project 倉庫的 `docs/USER-GUIDE.md`（來源：[docs/project/USER-GUIDE.md](project/USER-GUIDE.md)）。
+> 設計取捨見 [ARCHITECTURE.md](../ARCHITECTURE.md)、目錄地圖見 [STRUCTURE.md](../STRUCTURE.md)、派生契約見 [docs/derivation.md](derivation.md)。
+
+---
+
+## 目錄
+
+1. [快速開始（5 分鐘）](#1-快速開始5-分鐘)
+2. [概念模型](#2-概念模型)
+3. [從母版出貨：export-role.ps1](#3-從母版出貨export-roleps1)
+4. [建立專案：seed-project.ps1](#4-建立專案seed-projectps1)
+5. [準備金鑰：secrets.env](#5-準備金鑰secretsenv)
+6. [四個隔離啟動器](#6-四個隔離啟動器)
+7. [設定渲染：apply-settings.ps1](#7-設定渲染apply-settingsps1)
+8. [同步與升級](#8-同步與升級)
+9. [模型清單：sync-models.ps1](#9-模型清單sync-modelsps1)
+10. [從 0.2.0 遷移：migrate-v02.ps1](#10-從-020-遷移migrate-v02ps1)
+11. [可選全域設定：install-global.ps1](#11-可選全域設定install-globalps1)
+12. [疑難排解](#12-疑難排解)
+13. [附錄：參數與檔案速查](#13-附錄參數與檔案速查)
+
+---
+
+## 1. 快速開始（5 分鐘）
+
+### 前置需求
+
+| 項目 | 需求 | 說明 |
+|---|---|---|
+| PowerShell | Windows PowerShell 5.1+ 或 PowerShell 7+ | 全倉腳本皆相容 5.1；執行統一用 `pwsh -NoProfile -File <path>` 或 `powershell.exe -NoProfile -File <path>`，**禁止** `-ExecutionPolicy Bypass` |
+| Git | 任意近期版本 | 母版與派生倉庫皆以 Git 分開版控；`export-role.ps1` 本身不執行 `git init` |
+| Claude Code | CLI 在 PATH 中 | 隔離啟動器 `start-claude.ps1` |
+| Codex CLI | CLI 在 PATH 中 | 隔離啟動器 `start-codex.ps1` |
+| Gemini CLI | CLI 在 PATH 中 | 隔離啟動器 `start-gemini.ps1` |
+| VS Code | `code` 指令或 `Code.exe` 在 PATH 中 | 隔離啟動器 `start-vs-code.ps1` |
+
+### 步驟 1：派生三個 profile
+
+在母版根目錄執行；結果預設輸出到 `dist/<role>/`（`dist/` 已被 `.gitignore` 忽略）：
+
+```powershell
+pwsh -NoProfile -File scripts/export-role.ps1 -Role framework
+pwsh -NoProfile -File scripts/export-role.ps1 -Role shared
+pwsh -NoProfile -File scripts/export-role.ps1 -Role project
+```
+
+每個角色成功時結尾會印出 `Audit     : PASS`。重建既有輸出需加 `-Force`（會先清空目標目錄）。
+
+### 步驟 2：由 framework 播種一個業務專案
+
+```powershell
+pwsh -NoProfile -File dist/framework/scripts/seed-project.ps1 -TargetDir E:\MyProject
+```
+
+`-FrameworkDir` 預設為腳本所在 `scripts/` 的上一層（即 `dist/framework`），不必手填。目標目錄非空時需加 `-Force`。
+
+### 步驟 3：填入金鑰
+
+在播種出來的專案裡編輯 `.codelk/local/secrets.env`（該檔不入庫，由 `.gitignore` 的 `/.codelk/local/` 忽略；格式為 `KEY=VALUE`、UTF-8 無 BOM、值不加引號）：
+
+```text
+ANTHROPIC_BASE_URL=https://<你的閘道>
+ANTHROPIC_AUTH_TOKEN=<你的金鑰>
+ANTHROPIC_MODEL=<模型名稱>
+GOOGLE_GEMINI_BASE_URL=https://<你的閘道>
+GEMINI_API_KEY=<你的金鑰>
+GEMINI_MODEL=<模型名稱>
+OPENAI_BASE_URL=https://<你的閘道>/v1
+CODELK_API_KEY=<你的金鑰>
+```
+
+完整鍵名與用途見 [第 5 節](#5-準備金鑰secretsenv)。
+
+### 步驟 4：啟動工具（隔離模式）
+
+在專案根目錄執行：
+
+```powershell
+pwsh -NoProfile -File start-claude.ps1
+pwsh -NoProfile -File start-codex.ps1
+pwsh -NoProfile -File start-gemini.ps1
+pwsh -NoProfile -File start-vs-code.ps1
+```
+
+啟動器會自動驗校渲染產物、載入 `secrets.env` 並設定隔離環境變數；額外傳給腳本的參數會原樣轉發給 CLI（例如 `pwsh -NoProfile -File start-claude.ps1 -p "hello"`）。
+
+### 步驟 5：日常維護三件事
+
+```powershell
+# 改了 .codelk/rules/*.md 或 .codelk/settings/mcp.json 後重建渲染（啟動器也會自動偵測）
+pwsh -NoProfile -File .codelk/bin/apply-settings.ps1
+
+# 更新模型清單快取（只寫 .codelk/local/models-cache.json）
+pwsh -NoProfile -File .codelk/bin/sync-models.ps1
+
+# 上游有新版本時同步框架檔與共用資產（由 framework 倉庫執行，見第 8 節）
+pwsh -NoProfile -File <framework>\scripts\sync-framework.ps1 -ProjectDir <project>
+pwsh -NoProfile -File <framework>\scripts\sync-shared.ps1 -ProjectDir <project> -SharedDir <shared>
+```
+
+---
+
+## 2. 概念模型
+
+### 三個 profile 與一個母版
+
+```text
+                         ┌──────────────────────────────┐
+                         │  母版 Codelk（role=template）  │
+                         │  role.json + 單一目錄樹        │
+                         └──────────────┬───────────────┘
+                                        │ scripts/export-role.ps1
+              ┌─────────────────────────┼─────────────────────────┐
+              ▼                         ▼                         ▼
+   ┌──────────────────┐     ┌──────────────────┐     ┌──────────────────┐
+   │ framework        │     │ shared           │     │ project          │
+   │ (Codelk-VS)      │     │ (Codelk-Ecosystem)│    │ (Codelk-Project) │
+   │ 機制：初始化／同步 │     │ 共用治理資產      │     │ 業務專案         │
+   └────────┬─────────┘     └────────┬─────────┘     └────────▲─────────┘
+            │ seed-project.ps1       │ sync-shared.ps1        │
+            └────────────────────────┴────────────────────────┘
+                     sync-framework.ps1（通道 1）
+```
+
+| profile | 職責 | 主要內容 |
+|---|---|---|
+| `framework` | 純基礎設施、不含治理內容 | `scripts/*.ps1`、`.codelk/bin/*.ps1`、`templates/**`、`docs/USER-GUIDE.md` |
+| `shared` | 跨專案共用治理資產 | `.codelk/rules/**`、`.codelk/roles/**`、`.codelk/skills/**`、`.codelk/settings/mcp.json`、`CLAUDE.md` |
+| `project` | 完整業務專案 | 業務目錄骨架、`start-*.ps1`、三工具運行殼、`.codelk/**` SSOT、`docs/USER-GUIDE.md` |
+
+### `.codelk/`：專案單一真實來源（SSOT）
+
+`.codelk/` 沿用 `.claude/` 目錄慣例，**不設** `eco/` 或 `project/` 巢狀資料夾；共用資產與專案自有資產並存於同名目錄，來源與版本由 `.codelk/manifest.json` 追蹤。
+
+```text
+.codelk/
+├── manifest.json        # 受管檔來源、版本、Hash（seed / sync 維護）
+├── bin/                 # 【framework 管理】codelk-common.ps1、apply-settings.ps1、sync-models.ps1
+├── rules/               # 治理規則（*.md；apply-settings 掃描根層級）
+├── roles/               # 角色規範
+├── skills/              # 技能（<name>/SKILL.md）
+├── agents/              # 代理定義
+├── commands/            # 自訂指令
+├── docs/                # 給代理看的治理文件
+├── scripts/             # 代理用腳本
+├── settings/
+│   ├── mcp.json         # 工具中立 MCP 定義（含 ${ENV_VAR} 佔位符）
+│   └── models.override.json  # 模型覆寫範本（目前僅範本檔，未被腳本消費）
+└── local/               # 【不入庫】本機私密與執行期狀態
+    ├── secrets.env      # 金鑰來源（唯一允許放明文金鑰的地方）
+    ├── models-cache.json
+    ├── render-state.json
+    ├── .sync.lock
+    ├── backup/<txId>/   # 同步前備份（保留最近 5 次）
+    ├── legacy-backup/   # migrate-v02 的舊版備份
+    └── migration-state.json
+```
+
+### 執行期狀態檔
+
+| 檔案 | 擁有者（寫入者） | 用途 |
+|---|---|---|
+| `.codelk/local/secrets.env` | 使用者 | `KEY=VALUE` 金鑰來源；啟動器載入為行程環境變數；`sync-models`／`install-global` 讀取 |
+| `.codelk/local/.sync.lock` | 所有變更型腳本（經 `Enter-CodelkLock`） | 專案級互斥鎖；200ms×2s 輪詢；陳舊鎖（持有 PID 已不存在）自動回收 |
+| `.codelk/local/render-state.json` | `apply-settings.ps1`（`rulesIndex`／`render`）＋啟動器（`activeSessions`） | 規則指紋、MCP 渲染雜湊、活躍會話清單 |
+| `.codelk/local/models-cache.json` | `sync-models.ps1` | 模型清單快取（`codelk-models-cache.v1`） |
+| `.codelk/manifest.json` | `seed-project.ps1`、`sync-framework.ps1`、`sync-shared.ps1`、`migrate-v02.ps1` | `framework`／`shared` 受管檔 Hash 與版本（`codelk-manifest.v1`）；**入庫** |
+| `.codelk/local/migration-state.json` | `migrate-v02.ps1` | 遷移狀態機（`backed_up` → `pending_merge` → `verified`） |
+
+### 三個不變量
+
+1. **零明文落盤**：金鑰只存在於 `.codelk/local/secrets.env`；`mcp.json` 與渲染後的三工具設定只保留 `${VAR}` 佔位符（Codex 改寫為 `env_vars = ["VAR"]`），不展開明文。
+2. **鎖與活躍會話**：任何會改寫專案狀態的腳本都先取 `.sync.lock`；渲染／同步／遷移在存在存活 `activeSessions` 時拒絕執行（啟動器會把實際 PID 與行程啟動時間登錄到 `render-state.json`，結束後自行清除）。
+3. **渲染可驗證**：`render-state.json` 記錄 `inputs`（`mcp.json`）與 `managed` 的受控內容雜湊（JSON 工具的 `mcpServers` 以 canonical JSON 計算、Codex 為 `# CODELK:MANAGED` 區塊）；啟動器每次啟動都比對受控內容，不符就自動重建或拒絕。工具執行期改寫同檔其他欄位（例如 Claude Code 寫入 `firstStartTime`）**不會**被當成過期。
+
+---
+
+## 3. 從母版出貨：export-role.ps1
+
+**位置**：`scripts/export-role.ps1`（僅母版擁有；三 profile 皆 excludes）。**母版防護**：來源 `role.json` 的 `role` 必須為 `template`。
+
+### 用法
+
+```powershell
+pwsh -NoProfile -File scripts/export-role.ps1 -Role <framework|shared|project> [-OutDir <path>] [-Force]
+```
+
+| 參數 | 必填 | 說明 |
+|---|---|---|
+| `-Role` | 是 | `framework`、`shared` 或 `project` |
+| `-OutDir` | 否 | 輸出目錄；預設 `<母版>\dist\<role>`；相對路徑以母版根為基準 |
+| `-Force` | 否 | 目標目錄存在且非空時，先清空再重建；未指定則報錯中止 |
+
+### 派生規則（完整契約見 [docs/derivation.md](derivation.md)）
+
+1. **excludes 優先於 owns**：先剔除黑名單再套白名單；目錄級規則包含底下全部檔案（含 `.gitkeep`）。
+2. **Hoist**：`templates/<role>/**` → `templates/**`、`docs/<role>/**` → `docs/**`。
+3. **Role 坍縮**：目標 `role.json` 的 `role` 改寫為目標角色，刪除 `profiles` 與 `rootMaps`，只留 `schema`／`role`／`name`／`owns`／`excludes`；`owns`／`excludes` 同步剝離 hoist 前綴。
+4. **rootMaps 落根**：framework／shared 的 `.gitignore`（來源 `templates/framework/.gitignore`）與 `README.md`（各自來源）直接寫到目標根，不留在 `templates/`；其目標路徑併入派生 `owns`。
+5. **不執行 `git init`**：版控初始化由人工或外部流程負責。
+6. **Self-Audit（派生後驗證）**：確認無 `export-role.ps1`、`role.json` 無 `profiles`／`rootMaps`、無派生檔案命中 excludes；通過才印 `Audit     : PASS`。
+
+### 哪些東西不會被帶走
+
+- `docs/derivation.md`、`docs/manual.md`（位於 `docs/` 根層，不屬任何角色 owns）。
+- `scripts/export-role.ps1`、`dist/`、`plans/`、`reports/`（project 除外：`plans/`、`reports/` 屬 project）。
+- 母版自身 `AGENTS.md`／`CLAUDE.md`／`GEMINI.md`／`STRUCTURE.md`／`ARCHITECTURE.md`／`README.md` 只在 project profile 帶走（framework／shared 有自己的 rootMaps README）。
+
+### 輸出範例
+
+```text
+Role      : framework
+Output    : E:\Codelk\dist\framework
+Copied    : 33 file(s) (+ role.json)
+Skipped   : 87 source file(s)
+RootMaps  : 2 file(s)
+Audit     : PASS
+```
+
+---
+
+## 4. 建立專案：seed-project.ps1
+
+**位置**：framework 倉庫的 `scripts/seed-project.ps1`（由 `dist/framework` 或實際 framework 倉庫執行）。**母版防護**：上游 `role.json` 必須為 `framework`；目標不得是母版。
+
+### 用法
+
+```powershell
+pwsh -NoProfile -File <framework>\scripts\seed-project.ps1 -TargetDir <path> [-FrameworkDir <path>] [-Force]
+```
+
+| 參數 | 必填 | 說明 |
+|---|---|---|
+| `-TargetDir` | 是 | 目標專案目錄 |
+| `-FrameworkDir` | 否 | framework 倉庫根；預設為本腳本 `scripts/` 的上一層 |
+| `-Force` | 否 | 目標目錄已存在且非空時清空重建 |
+
+### 做了什麼
+
+1. 驗證上游 `role = framework`、讀取 `VERSION` 作為基準版本。
+2. 建立標準骨架目錄（`src`、`tests`、`scripts`、`config`、`assets`、`docs`、`plans`、`data/raw`、`data/processed`、`output`、`reports`、`templates` 與 `.codelk/*`）並在各目錄放 `.gitkeep`。
+3. 鏡像 framework `templates/`：剝除 `.example` 後落至專案（`.claude/settings.json`、`.codex/config.toml`、`.gemini/settings.json`、`AGENTS.md`、`CLAUDE.md`、`GEMINI.md`、`.codelk/rules/*.md`、`.codelk/settings/mcp.json`、`.codelk/local/secrets.env`、`.codelk/local/models-cache.json`、`.codelk/skills/...`、`.codelk/agents/...`、`.codelk/commands/...`）；排除 framework 專屬的 `README.md.example`、`README-shared.md.example`、`.gitignore`、`gitignore.project.example`。
+4. 以 `templates/gitignore.project.example` 生成專案根 `.gitignore`（根錨定忽略 `/.codelk/local/`、`/.claude/`、`/.codex/`、`/.gemini/`、`dist/`），並複製 framework 根 `.gitattributes`。
+5. 複製實體機制檔：`templates/start-*.ps1.example` → 專案根 `start-*.ps1`；framework `.codelk/bin/*.ps1` → 專案 `.codelk/bin/`。
+6. 生成單一角色的 `role.json`（`"role": "project"`）。
+7. 生成 `.codelk/manifest.json`（`framework` 區塊記錄 7 個受管檔 SHA-256：4 支 `start-*.ps1` + 3 支 `.codelk/bin/*.ps1`；`shared` 區塊為空）。
+8. 取鎖並以 `-LockHeld` 呼叫 `.codelk/bin/apply-settings.ps1` 完成首次渲染（寫入 `AGENTS.md` 受控區塊、三工具 MCP 設定、`render-state.json`）。
+
+### 輸出範例
+
+```text
+Target     : E:\MyProject
+Framework  : E:\Codelk\dist\framework (v0.1.0)
+Templates  : 17
+Managed    : 7 file(s)
+Manifest   : .codelk/manifest.json (tx-20261225-ab12)
+Render     : OK
+```
+
+> 播種後的專案是**獨立目录**，可自行 `git init`。之後 framework／shared 更新時，由 framework 倉庫的同步器推送（見第 8 節）。
+
+---
+
+## 5. 準備金鑰：secrets.env
+
+**位置**：`<專案>/.codelk/local/secrets.env`（不在版本控制中）。範本在 `templates/framework/.codelk/local/secrets.env.example`，播種時會複製為 `.codelk/local/secrets.env`（可再編輯）。
+
+### 格式
+
+- 純文字 `KEY=VALUE`，一行一組；`#` 開頭為註解；空行略過。
+- 編碼 **UTF-8 無 BOM**、換行 **LF**。
+- 值兩側的單／雙引號會被剝除；值留空會被略過。
+- 啟動器以 `secrets.env` **覆蓋**當前 process 環境變數（同鍵以檔案為準；檔案沒有的鍵沿用 process env）。
+
+### 鍵名與用途
+
+| 鍵名 | 消費端 | 說明 |
+|---|---|---|
+| `ANTHROPIC_BASE_URL` | 啟動器（Claude）、`sync-models`、`install-global` | Anthropic／Relay 端點 |
+| `ANTHROPIC_AUTH_TOKEN` | 啟動器（Claude）、`sync-models`、`install-global` | Anthropic 金鑰（`sync-models` 亦接受 `ANTHROPIC_API_KEY`） |
+| `ANTHROPIC_API_KEY` | `sync-models`（備援） | `ANTHROPIC_AUTH_TOKEN` 未設時使用 |
+| `ANTHROPIC_MODEL` | 啟動器（Claude）、`install-global` | 預設模型 |
+| `OPENAI_BASE_URL` | 啟動器（Codex）、`sync-models`、`install-global` | OpenAI／Relay 端點（`/v1` 風格） |
+| `OPENAI_API_KEY` | `sync-models`、`install-global`（Codex 備援） | OpenAI 金鑰 |
+| `CODELK_API_KEY` | `sync-models`、`install-global`（Codex `env_key`） | Codex 使用的金鑰；未設時 `install-global` 會退回 `OPENAI_API_KEY` |
+| `CODEX_MODEL` / `OPENAI_MODEL` | `install-global`（Codex） | Codex 模型名稱；`CODEX_MODEL` 優先 |
+| `GOOGLE_GEMINI_BASE_URL` | 啟動器（Gemini）、`install-global` | Gemini 端點 |
+| `GEMINI_API_KEY` | 啟動器（Gemini）、`install-global` | Gemini 金鑰 |
+| `GEMINI_MODEL` | 啟動器（Gemini）、`install-global` | Gemini 模型名稱 |
+| `OLLAMA_BASE_URL` | `sync-models` | 本機 Ollama 端點（預設 `http://localhost:11434`） |
+| 其他任意鍵 | `.codelk/settings/mcp.json` 的 `${VAR}` 佔位符檢查 | `apply-settings` 只用來判斷缺口並警告，**不展開**、不寫入設定檔 |
+
+### 紅線
+
+- 金鑰**只**放 `.codelk/local/secrets.env`；不得寫進 `.codelk/settings/mcp.json`、`start-*.ps1`、任何 `.md` 或提交進 Git。
+- 所有腳本輸出只顯示鍵名、前 4 碼 + `****` 或完全遮蔽；不得在日誌、終端、報告中出現完整金鑰。
+- `.codelk/local/` 已被專案 `.gitignore` 根錨定忽略；若專案尚未 `git init` 或歷史中曾提交過金鑰，請依第 10 節的安全掃描與 `migrate-v02.ps1` 處理。
+
+---
+
+## 6. 四個隔離啟動器
+
+**位置**：專案根目錄 `start-claude.ps1`、`start-codex.ps1`、`start-gemini.ps1`、`start-vs-code.ps1`。內容與 framework `templates/start-*.ps1.example` 一致，由 `seed-project` 或 `sync-framework` 維護；**不要手動修改**（會被同步覆蓋或偵測為衝突）。
+
+### 共同流程
+
+```text
+1. 母版防護（role = template 拒絕）
+2. 找 CLI（PATH 中必須存在）
+3. 取 .codelk/local/.sync.lock（陳舊回收；200ms×2s 輪詢；逾時即報錯）
+4. 清陳舊 activeSessions；Test-RenderFresh 驗校 AGENTS.md 受控區塊、三工具 MCP 受控內容（`managed` 雜湊）、render-state.json
+   ├─ 相符 → 繼續
+   ├─ 不符且無活躍會話 → 自動以 -LockHeld 呼叫 apply-settings.ps1 重建 → 再驗校
+   └─ 不符且有活躍會話 → 中止，提示先結束既有會話
+5. 載入 secrets.env（覆蓋 process env）＋設定隔離環境變數
+6. 啟動 CLI；登錄實際 PID 與 StartTime 到 activeSessions；釋放鎖
+7. 等待結束（或背景守望）；結束後移除自己的 activeSessions 記錄
+```
+
+### 各工具差異
+
+| 工具 | CLI | 隔離環境變數 | 額外參數 | 備註 |
+|---|---|---|---|---|
+| Claude Code | `claude` | `CLAUDE_CONFIG_DIR=<專案>/.claude` | — | 隔離設定落 `/.claude/`（`.claude/.claude.json`、`.claude/settings.json`） |
+| Codex CLI | `codex` | `CODEX_HOME=<專案>/.codex` | `--no-daemon`；另由 `secrets.env` 產生非機密 `-c` 參數：`model`、`model_provider="codelk"`、`[model_providers.codelk]`（`base_url`、`env_key="CODELK_API_KEY"`、`wire_api="responses"`）與 `projects."<專案根>".trust_level="trusted"` | 設定落 `/.codex/config.toml`。金鑰只由行程環境變數提供（`CODELK_API_KEY`）；`CODEX_MODEL`（或 `OPENAI_MODEL`）、`OPENAI_BASE_URL` 未設時不注入對應參數 |
+| Gemini CLI | `gemini` | `GEMINI_CLI_HOME=<專案根>`；另設 `GEMINI_CLI_TRUST_WORKSPACE=true`，且 `GEMINI_API_KEY` 有值時設 `GEMINI_CLI_AUTH_OVERRIDE=gemini-api-key` | — | 設定落 `/.gemini/`（`settings.json`、`.env`）；輪詢 `Win32_Process` 追蹤實際子 `node.exe` PID。`GOOGLE_GEMINI_BASE_URL`、`GEMINI_API_KEY`、`GEMINI_MODEL` 全部由 process env 注入 |
+| VS Code | `code`／`Code.exe` | `CLAUDE_CONFIG_DIR`、`CODEX_HOME`、`GEMINI_CLI_HOME`、`GEMINI_CLI_TRUST_WORKSPACE` 設定，且 `GEMINI_API_KEY` 有值時設 `GEMINI_CLI_AUTH_OVERRIDE` | — | 單一主進程限制：已有 `Code` 進程即拒絕；以 `CreateProcessW + DETACHED_PROCESS` 開啟專案根；背景守望程序在 Code 結束後清理會話 |
+
+- 參數轉發：啟動器把 `-File` 之後的所有參數原樣傳給 CLI（例：`pwsh -NoProfile -File start-claude.ps1 -p "hello"`）。
+- `start-vs-code.ps1` 的 `-CleanupPid`／`-CleanupStart` 是背景守望程序專用，使用者不需傳入。
+- **為什麼 VS Code 要單一主進程**：新視窗會繼承第一個 Code 主進程的環境，若已有 Code 在跑，隔離環境變數不會生效，所以啟動器直接拒絕並列出既存 PID。
+- 隔離設定目錄（`.claude/`、`.codex/`、`.gemini/`）由 `apply-settings.ps1` 與工具執行期寫入，**不入庫**（`.gitignore` 根錨定忽略）。
+
+---
+
+## 7. 設定渲染：apply-settings.ps1
+
+**位置**：`.codelk/bin/apply-settings.ps1`（framework 擁有，同步至專案）。直接執行時會自行取鎖；由父腳本（啟動器／同步器）呼叫時傳 `-LockHeld`。
+
+### 用法
+
+```powershell
+pwsh -NoProfile -File .codelk/bin/apply-settings.ps1 [-RefreshRulesOnly]
+```
+
+| 參數 | 說明 |
+|---|---|
+| `-LockHeld` | 呼叫方已持有 `.sync.lock`；驗證鎖檔存在後沿用、不釋放，並略過活躍會話檢查 |
+| `-RefreshRulesOnly` | 只更新 `AGENTS.md` 受控區塊與 `render-state.json` 的 `rulesIndex`，不碰 `render` 與三工具設定 |
+
+### 階段一：規則索引
+
+- 掃描 `.codelk/rules/*.md`（**根層級**，不遞迴子目錄；依檔名排序）。
+- 重寫 `AGENTS.md` 的受控區塊：
+
+  ```markdown
+  <!-- CODELK:MANAGED:START -->
+  ## Active Governance & Rules
+  ...
+  1. `.codelk/rules/domain-rules.md`
+  2. `.codelk/rules/project-rules.md`
+  <!-- CODELK:MANAGED:END -->
+  ```
+
+- 更新 `render-state.json` 的 `rulesIndex`（`files`、`fingerprint`、`blockHash`）。
+- `AGENTS.md` 缺少 `CODELK:MANAGED` 標記時：把受控區塊附加到檔尾（不報錯）；找到 START 卻找不到 END（或反之）才報錯拒絕覆寫；`AGENTS.md` 不存在時直接建立並寫入受控區塊。
+- 規則檔內容／檔名變動後，下次啟動器會偵測 `rules fingerprint changed` 並自動重建。
+
+### 階段二：三工具 MCP 合併渲染
+
+來源：`.codelk/settings/mcp.json`（工具中立格式，`mcpServers` 物件；`{}` 表示無 MCP）。
+
+| 目標檔 | 寫入位置 | `${VAR}` 處理 |
+|---|---|---|
+| `.claude/.claude.json` | 頂層 `mcpServers`（保留其他欄位） | 原樣保留佔位符；Claude Code 執行期自行展開（由啟動器注入的 process env） |
+| `.gemini/settings.json` | 頂層 `mcpServers`（保留其他欄位） | 原樣保留佔位符；Gemini CLI 執行期自行展開 |
+| `.codex/config.toml` | `# CODELK:MANAGED:START/END` 區塊內 `[mcp_servers.<name>]` | 佔位符轉為 `env_vars = ["VAR"]`（Codex 不展開 `${VAR}`，改由 process env 透傳）；字面值才寫入 `[mcp_servers.<name>.env]` |
+
+- 區塊外若已有同名 `[mcp_servers.<name>]` 表，會警告並略過該 Server（不覆蓋使用者手寫設定）。
+- HTTP Server 以 `url` 輸出（Gemini 另補 `type = "http"`；Codex 以 `url` + `bearer_token_env_var`）。
+- 佔位符在 `secrets.env` 與 process env 都找不到值時，**只印黃色警告並保留佔位符**，不中止、不寫入明文。
+- `mcp.json` 無法解析時報錯中止，不覆寫任何工具設定；工具設定 JSON 無法解析時拒絕覆寫該檔。
+- 更新 `render-state.json` 的 `render`：`rendererVersion`（目前 `1.1.0`）、`root`、`inputHash`、`inputs`、`outputs`、`managed`；`managed` 為受控內容雜湊（JSON 的 `mcpServers` 以與 PowerShell 版本無關的 canonical JSON 計算；Codex 為 `# CODELK:MANAGED:START/END` 區塊）。
+- **只比較受控內容**：工具設定檔的 `mcpServers`／Codex 受控區塊與上次相同時回報 `UNCHANGED`，不重寫整個檔案（保留工具執行期寫入的其他欄位與排版）。即使 `mcp.json` 為 `{}`，也會建立含 `"mcpServers": {}` 的設定檔，讓後續驗校有檔可查。
+
+### 輸出範例
+
+```text
+AGENTS.md   : UPDATED (2 rule file(s))
+MCP .claude/.claude.json        : UPDATED
+MCP .gemini/settings.json       : UPDATED
+MCP .codex/config.toml          : UPDATED
+rulesIndex  : UPDATED (sha256:...)
+render      : UPDATED (sha256:...)
+Mode        : full
+```
+
+`-RefreshRulesOnly` 時最後一行為 `Mode        : RefreshRulesOnly (render untouched)`。
+
+> 母版倉庫（`role = template`）拒絕執行；請在派生倉庫或 project 中執行。
+
+---
+
+## 8. 同步與升級
+
+兩條通道都由 **framework 倉庫**的 `scripts/` 執行（framework 擁有兩支同步器），把上游內容推到 project。**shared 不是同步者**，只是被 `sync-shared.ps1 -SharedDir` 指向的上游。
+
+### 共同契約（兩通道相同）
+
+1. 驗證上游 `role`（framework 或 shared）與目標 `role = project`（`sync-framework` 亦接受 `shared`）。
+2. 取目標 `.codelk/local/.sync.lock`；有存活 `activeSessions` 即拒絕。
+3. **無變更短路**：版本與全部受管檔 Hash 一致 → `Mode      : UP-TO-DATE`，不備份、不改 manifest。
+4. **全量衝突預檢**：先收集所有衝突再決定是否中止；有未被覆寫的衝突時列出全部並中止，**磁碟不動**。
+   - `Local Modified`：磁碟現況 Hash ≠ manifest 紀錄
+   - `Untracked Collision`：上游新增檔案，但本地已存在未被 manifest 追蹤的同名檔
+   - `Local Deleted`：受管檔在本地已刪除，但上游仍有
+   - `Upstream Removed + Local Modified`：上游已移除，但本地檔案曾被修改
+5. 通過後備份將被改寫／刪除的既有檔至 `.codelk/local/backup/<txId>/`（滾動保留最近 5 次交易）。
+6. 逐檔寫 `.codelk.tmp` → 驗 SHA-256 → 原子替換（或刪除）；最後原子更新 `.codelk/manifest.json`。
+7. 啟動時與上游版本不同但磁碟無差異，也會更新 manifest 的 `version` 並回報 `SYNCED`。
+
+### 通道 1：sync-framework.ps1（framework → project）
+
+```powershell
+pwsh -NoProfile -File <framework>\scripts\sync-framework.ps1 -ProjectDir <project> [-FrameworkDir <framework>] [-Force <relPath[]>] [-ForceAll]
+```
+
+- 上游 `-FrameworkDir` 預設為腳本 `scripts/` 的上一層（即 framework 根）。
+- **受管檔**：`start-*.ps1`（來源 `templates/start-*.ps1.example`）＋ `.codelk/bin/*.ps1`（來源 framework 根 `.codelk/bin/`）。`templates/` 其他範本不經此通道推送。
+- 更新 manifest 的 `framework` 區塊：`source`、`version`（來自 framework `VERSION`）、`lastTxId`、`hashes`。
+- 精準覆寫：`-Force start-codex.ps1,.codelk/bin/apply-settings.ps1`；全部覆寫：`-ForceAll`。被覆寫的衝突在清單中標為 `OVERRIDE`。
+
+### 通道 2：sync-shared.ps1（shared → project）
+
+```powershell
+pwsh -NoProfile -File <framework>\scripts\sync-shared.ps1 -ProjectDir <project> -SharedDir <shared> [-SourceName <name>] [-Force <relPath[]>] [-ForceAll]
+```
+
+- **受管範圍（檔案級白名單）**：`.codelk/rules/**`、`.codelk/roles/**`、`.codelk/skills/**`、`.codelk/settings/mcp.json`（自動排除 `.gitkeep`）。
+- **不干擾專案自有資產**：只比對「上游清單 ∪ `manifest.shared.hashes`」，**不掃描**白名單外的檔案；專案自有的 `.codelk/rules/*.md`、`.codelk/skills/*` 不會被刪或覆蓋。
+- 不觸碰 shared 自身的 `CLAUDE.md`、`VERSION`、`role.json`、`LICENSE`、`CHANGELOG.md`、`.gitattributes`。
+- `-SourceName`：寫入 `manifest.shared.name`；未指定時取 shared `role.json` 的 `name`（非通用名稱時），否則取來源資料夾名。
+- 更新 manifest 的 `shared` 區塊（保留 `framework` 與其他欄位）。
+- **SYNCED 後自動聯動**：於釋放鎖前以 `-LockHeld` 呼叫 `.codelk/bin/apply-settings.ps1` 刷新 `AGENTS.md` 索引與三工具設定；輸出多一行 `Render    : OK`（失敗為 `WARNING` 並回傳 exit 1，但資產已提交）。
+
+### 回退
+
+同步器沒有內建 `--rollback`。回退方式：
+
+1. 從 `.codelk/local/backup/<txId>/` 找出交易前的檔案（保留目錄結構），手動複製回原位。
+2. 若需要重新採用上游版本，修正本地衝突後重跑同步器（或 `-Force` 指定路徑）。
+3. 備份只滾動保留最近 5 次；重要變更前請自行 commit。
+
+### 典型升級流程
+
+```powershell
+# 在母版更新並重新派生 framework／shared，或直接在 framework／shared 倉庫更新
+pwsh -NoProfile -File <framework>\scripts\sync-framework.ps1 -ProjectDir <project>
+pwsh -NoProfile -File <framework>\scripts\sync-shared.ps1 -ProjectDir <project> -SharedDir <shared>
+# 兩者最後都會確認渲染產物最新；若有衝突依上面清單處理
+```
+
+---
+
+## 9. 模型清單：sync-models.ps1
+
+**位置**：`.codelk/bin/sync-models.ps1`。查詢各端點模型清單並**只寫** `.codelk/local/models-cache.json`。
+
+```powershell
+pwsh -NoProfile -File .codelk/bin/sync-models.ps1 [-TimeoutSec 5] [-OllamaTimeoutSec 2] [-SkipOllama] [-IncludeOllama] [-LockHeld]
+```
+
+| Provider | 端點來源 | 金鑰 | 請求 |
+|---|---|---|---|
+| `anthropic` | `ANTHROPIC_BASE_URL`（預設 `https://anthropic.com`） | `ANTHROPIC_AUTH_TOKEN`，否則 `ANTHROPIC_API_KEY` | `<base>/v1/models`（base 已以 `/v1` 結尾則 `<base>/models`） |
+| `openai` | `OPENAI_BASE_URL`（預設 `https://openai.com`） | `OPENAI_API_KEY`，否則 `CODELK_API_KEY` | `<base>/models` |
+| `ollama` | `OLLAMA_BASE_URL`（預設 `http://localhost:11434`） | 不需金鑰 | `<base>/api/tags`（短逾時） |
+
+- 讀取 `.codelk/local/secrets.env`（優先）與行程環境變數；無設定／無金鑰 → `SKIPPED : no credentials`。
+- 逾時：`-TimeoutSec` 預設 5 秒；Ollama 取 `min(TimeoutSec, OllamaTimeoutSec)`，預設 2 秒。`-SkipOllama` 略過 Ollama；`-IncludeOllama` 為明示用（預設即會探測）。
+- **全數端點失敗**：若已有舊快取 → 保留並印黃色警告（`Cache : PRESERVED`）；無舊檔 → 建立空結構（`Cache : CREATED (empty)`）；**退出碼維持 0**。
+- 部分成功：成功者更新，其餘保留舊快取對應 provider 的內容。
+- 快取格式（`codelk-models-cache.v1`）：
+
+  ```json
+  {
+    "schema": "codelk-models-cache.v1",
+    "updatedAt": "2026-12-25T00:00:00.000Z",
+    "providers": {
+      "anthropic": { "endpoint": "https://.../v1/models", "models": ["..."] },
+      "openai":    { "endpoint": "https://.../models",    "models": ["..."] },
+      "ollama":    { "endpoint": "http://localhost:11434/api/tags", "models": ["..."] }
+    }
+  }
+  ```
+
+- 輸出範例：
+
+  ```text
+  anthropic  : OK       12 model(s) @ https://.../v1/models
+  openai     : OK       8 model(s) @ https://.../models
+  ollama     : SKIPPED  unreachable @ http://localhost:11434/api/tags
+  Cache      : UPDATED (E:\MyProject\.codelk\local\models-cache.json)
+  ```
+
+- **絕不輸出任何金鑰值**；只回報端點 URL 與模型數量。
+- 母版（`role = template`）拒絕執行；存在存活 `activeSessions` 時拒絕執行。
+
+---
+
+## 10. 從 0.2.0 遷移：migrate-v02.ps1
+
+**位置**：framework 倉庫的 `scripts/migrate-v02.ps1`。把舊版 0.2.0 專案（根目錄散置 `start-*.ps1`、`apply-settings.ps1`、`privacy-settings.conf`、`.env`、`framework.json` 等）遷移為新結構。三階段**冪等**，可中斷續跑。
+
+```powershell
+pwsh -NoProfile -File <framework>\scripts\migrate-v02.ps1 -ProjectDir <project> [-FrameworkDir <framework>]
+```
+
+- `-FrameworkDir` 預設為本腳本 `scripts/` 的上一層。
+- 狀態存於 `.codelk/local/migration-state.json`（`codelk-migration.v1`）：`status`、`sourceFramework`、`backedUpFiles`、`conflictResolved`、`blockedByScan`、`historyKeyWarning`、`updatedAt`、`completedAt`。
+- 目標為母版或 framework 時拒絕；存在存活 `activeSessions` 時拒絕。
+
+### 狀態機
+
+| 狀態 | 動作 |
+|---|---|
+| `backed_up`（狀態一） | 備份舊根目錄框架檔至 `.codelk/local/legacy-backup/`（暫留 `framework.json`）；從舊設定檔／舊啟動器抽離明文金鑰寫入 `.codelk/local/secrets.env`（UTF-8 無 BOM + LF）。同鍵不同值 → 寫出 `.codelk/local/secrets.env.conflict.tmp`（只記鍵名與遮蔽值），狀態轉 `pending_merge` 並停止。 |
+| `pending_merge`（狀態二） | 檢查 `secrets.env.conflict.tmp` 是否已移除；未移除即中止並提示。人工合併並刪除 tmp 後重跑，記錄 `conflictResolved=true` 並繼續狀態三。 |
+| `verified`（狀態三） | 安裝新版骨架（`start-*.ps1`、`.codelk/bin/*`、`role.json`、乾淨運行殼設定）、`apply-settings.ps1 -LockHeld` 首次渲染、**全庫明文機密掃描**（Git index／working tree／未追蹤檔，排除 `.codelk/local/`；命中則遮蔽前 4 碼並中止，狀態停在 `pending_merge`、不提交 manifest）、原子提交 `manifest.json`、移除 `framework.json`、寫入 `verified`。 |
+
+### 特殊分支
+
+- **已完成再跑**：`Status     : verified (already migrated)`，exit 0。
+- **中斷收尾**：manifest 已存在且有效（或已提交）但狀態不是 `verified` → 補刪 `framework.json`、寫入 `verified`，輸出 `Status     : verified (manifest already committed; cleanup completed)`。
+- **歷史提交中的金鑰**：以 `git log -p` 掃到的話只警告並記 `historyKeyWarning=true`（不改寫歷史；需自行處理）。
+- **安全掃描命中**：訊息為 `安全掃描發現 N 處明文憑證或殘留舊檔（值已遮蔽）；已中止且未提交 manifest...`；依訊息列出的檔案位置清理後重跑。
+
+---
+
+## 11. 可選全域設定：install-global.ps1
+
+**位置**：framework 倉庫的 `scripts/optional/install-global.ps1`（層級 1，不屬核心主線；在 framework 倉庫內）。單檔自包含，不 dot-source `codelk-common.ps1`，不依賴專案 `.codelk/` SSOT、不寫入版本控制。
+
+**用途**：把 `secrets.env` 的模型閘道設定寫入**目前 Windows 使用者**的全域工具設定，讓不經 `start-*.ps1` 啟動的工具也能使用同一組端點。
+
+### 用法
+
+```powershell
+# 先預覽（不寫入任何檔案或環境變數）
+pwsh -NoProfile -File <framework>\scripts\optional\install-global.ps1 -Preview
+
+# 正式安裝（會先備份）
+pwsh -NoProfile -File <framework>\scripts\optional\install-global.ps1
+
+# 還原安裝前狀態（安裝後被修改者預設保留；-Force 強制還原）
+pwsh -NoProfile -File <framework>\scripts\optional\install-global.ps1 -Uninstall [-Force] [-Preview]
+
+# 其他：不設定 User 環境變數／指定金鑰來源／指定測試家目錄
+... -SkipEnvVar
+... -SecretsPath <path>
+... -TargetHome <path>
+```
+
+| 參數 | 說明 |
+|---|---|
+| `-TargetHome` | 目標使用者家目錄；預設 `$env:USERPROFILE`（測試可指向暫存目錄） |
+| `-SecretsPath` | 金鑰來源；預設為本腳本往上兩層 repo 根的 `.codelk/local/secrets.env` |
+| `-Preview` | 只顯示將變更項目，不寫入 |
+| `-Uninstall` | 依 manifest 還原；刪除新建檔／還原或移除環境變數；完成後移除 `.codelk-global` |
+| `-Force` | 搭配 `-Uninstall`：安裝後被修改的項目也強制還原 |
+| `-SkipEnvVar` | 不設定 User 環境變數 `CODELK_API_KEY` |
+
+### 寫入對象（全部合併寫入、保留使用者自訂欄位）
+
+| 目標 | 內容 |
+|---|---|
+| `%USERPROFILE%\.claude\settings.json` | `env`：`ANTHROPIC_BASE_URL`、`ANTHROPIC_AUTH_TOKEN`、`ANTHROPIC_MODEL` |
+| `%USERPROFILE%\.codex\config.toml` | 頂層 `model`、`model_provider = "codelk"`；受控區塊 `# CODELK:MANAGED:START/END` 內 `[model_providers.codelk]`（`name`、`base_url`、`env_key = "CODELK_API_KEY"`、`wire_api = "responses"`） |
+| `%USERPROFILE%\.gemini\settings.json` | `model.name`（`GEMINI_MODEL`） |
+| `%USERPROFILE%\.gemini\.env` | `GOOGLE_GEMINI_BASE_URL`、`GEMINI_API_KEY`、`GEMINI_MODEL` |
+| User 環境變數 `CODELK_API_KEY` | 值取 `CODELK_API_KEY` 或 `OPENAI_API_KEY`（`-SkipEnvVar` 略過） |
+
+- 變更前備份到 `%USERPROFILE%\.codelk-global\backup\`，狀態記於 `%USERPROFILE%\.codelk-global\manifest.json`（`codelk-global.v1`：`installedAt`、`targetHome`、`files[]` 的 `rel`／`existed`／`backup`／`installedHash`、`env[]`）。
+- 重跑時無變更回報 `UNCHANGED`（冪等）。
+- `-Uninstall` 時安裝後被修改的檔案／環境變數回報 `SKIP` 並保留 manifest；需 `-Force` 才強制還原。
+- 輸出只顯示鍵名與遮蔽值（前 4 碼 + `****`），不輸出完整金鑰。
+- **注意**：本工具會寫真實使用者家目錄。若不確定先跑 `-Preview`；正式寫入前會自動備份，可用 `-Uninstall` 還原。
+- 與 `start-*.ps1` 的關係：`start-*.ps1` 是專案隔離模式（優先）；`install-global.ps1` 只是給直接開全域 CLI 時用的可選便利工具，兩者可同時存在。
+
+---
+
+## 12. 疑難排解
+
+| 訊息／現象 | 原因 | 處理 |
+|---|---|---|
+| `母版倉庫（role = template）不執行...` | 在母版根目錄執行了啟動器／`apply-settings`／`sync-models`／`seed-project` | 改在派生倉庫（`dist/<role>`）或 project 中執行；母版只跑 `export-role.ps1` |
+| `取得鎖逾時：目前由 <op>（pid N）持有` | 另一支腳本仍在執行，或鎖檔持有 PID 存活 | 等它結束；若確定卡住，確認該 PID 後結束它（陳舊鎖會自動回收） |
+| `專案仍有活躍會話：<tool> (pid N)；請先結束後再執行。` | 某個工具仍在執行（`render-state.json` 的 `activeSessions` 有存活 PID） | 關閉該工具；若行程已不存在，重跑任何腳本會自動清除陳舊會話 |
+| `渲染產物已變更（...），但尚有活躍會話` | 改了規則或 `mcp.json`，但舊會話還在 | 先結束既有會話，再啟動；或關閉後手動跑 `apply-settings.ps1` |
+| `渲染重建後驗校仍失敗：...` | 自動重建後 `render-state.json` 仍不符（例如檔案被鎖、`mcp.json` 無效） | 手動跑 `apply-settings.ps1` 看錯誤訊息，修正後重試 |
+| `找不到 CLI 指令：<tool>` | CLI 不在 PATH | 安裝並確認 `claude`／`codex`／`gemini`／`code` 可在終端直接執行 |
+| `找不到 VS Code（code 指令或 Code.exe）` | `code` 不在 PATH | 在 VS Code 執行「Shell Command: Install 'code' command in PATH」 |
+| `偵測到既存 VS Code 進程（PIDs: ...）` | 已開著 VS Code；隔離環境變數會被既有主進程繼承 | 完全結束所有 VS Code 視窗後再跑 `start-vs-code.ps1` |
+| `找不到 .codelk/local/secrets.env，將只使用行程環境變數。`（黃色警告） | 專案沒有 `secrets.env` | 複製範本並填入金鑰（見第 5 節）；若確實要用 process env 可忽略 |
+| `未定義的變數 ${VAR}（secrets.env 與行程環境皆無值）；保留佔位符不展開。`（黃色警告） | `mcp.json` 引用的環境變數沒有來源 | 在 `secrets.env` 加上 `VAR=...`（或確認該 MCP 不需要此鍵）；渲染不中止 |
+| `.codelk/settings/mcp.json 無法解析：...` | `mcp.json` 不是合法 JSON | 修正 JSON 後重跑 `apply-settings.ps1`（不會覆寫工具設定） |
+| `<工具設定> 無法解析為 JSON，拒絕覆寫：...` | `.claude/.claude.json`／`.gemini/settings.json` 被手動改壞 | 修正或還原該 JSON 後重跑 |
+| `.codex/config.toml 受控區塊格式錯誤：找到 START 但找不到 END` | 受控區塊標記被刪掉一半 | 補回配對的 `# CODELK:MANAGED:START`／`END` 後重跑；不要手動編輯區塊內容 |
+| `AGENTS.md 受控區塊格式錯誤：找到 START 但找不到 END` | 受控區塊標記被刪掉一半 | 補回配對的 `<!-- CODELK:MANAGED:START -->`／`<!-- CODELK:MANAGED:END -->` 後重跑；不要手動編輯區塊內容 |
+| `同步中止：N 項衝突未覆寫（可用 -Force <relPath> 或 -ForceAll）。磁碟未變更。` | 本地改了受管檔、刪了受管檔或出現未追蹤同名檔 | 看輸出的 `CONFLICT <relPath> [Kind]`；想保留本地修改就自行合併後再同步；要採用上游就 `-Force <relPath>` 或 `-ForceAll` |
+| `找不到目標 .codelk/manifest.json；請先執行 seed-project.ps1 初始化專案。` | 目標不是 seed 出來的專案 | 先 `seed-project.ps1`，或確認 `-ProjectDir` 指對 |
+| `上游必須是 framework 倉庫（role = framework）；目前為 'template'` | 把母版路徑傳給同步器／`seed-project` | 先 `export-role.ps1 -Role framework`，改用 `dist/framework` |
+| `暫存檔雜湊驗證失敗：<path>` | 寫入過程磁碟被干擾或檔案被鎖 | 重跑；若持續，檢查磁碟／防毒軟體 |
+| `secrets.env 存在 N 項金鑰衝突；已寫出 secrets.env.conflict.tmp`（migrate） | 舊設定檔與既有 `secrets.env` 同鍵不同值 | 打開 `.codelk/local/secrets.env.conflict.tmp`（值已遮蔽）人工合併到 `secrets.env`，刪除 tmp 後重跑 `migrate-v02.ps1` |
+| `安全掃描發現 N 處明文憑證或殘留舊檔（值已遮蔽）`（migrate） | 專案 index／working tree／未追蹤檔仍有明文金鑰或舊檔 | 依訊息列出的位置移除或改為佔位符，重跑 `migrate-v02.ps1` |
+| `已指定 -LockHeld，但找不到 .sync.lock` | 手動直接帶 `-LockHeld` 呼叫，但沒有父腳本持鎖 | 由啟動器／同步器呼叫，或拿掉 `-LockHeld` |
+| `install-global.ps1` 的 `SKIP`／`Uninstall incomplete` | 安裝後對應檔案／環境變數被改過，預設不覆寫 | 想強制還原則加 `-Force`；否則先手動確認差異 |
+| `PATH` 中有多個 `pwsh` / 執行政策問題 | 各機器環境不同 | 統一用 `pwsh -NoProfile -File <path>` 或 `powershell.exe -NoProfile -File <path>`；交付前跑 lint（見附錄） |
+
+---
+
+## 13. 附錄：參數與檔案速查
+
+### 參數速查
+
+| 腳本 | 必要參數 | 常用參數 |
+|---|---|---|
+| `scripts/export-role.ps1` | `-Role <framework\|shared\|project>` | `-OutDir`、`-Force` |
+| `scripts/seed-project.ps1` | `-TargetDir` | `-FrameworkDir`、`-Force` |
+| `scripts/sync-framework.ps1` | `-ProjectDir` | `-FrameworkDir`、`-Force`、`-ForceAll` |
+| `scripts/sync-shared.ps1` | `-ProjectDir -SharedDir` | `-SourceName`、`-Force`、`-ForceAll` |
+| `scripts/migrate-v02.ps1` | `-ProjectDir` | `-FrameworkDir` |
+| `scripts/optional/install-global.ps1` | — | `-Preview`、`-Uninstall`、`-Force`、`-SkipEnvVar`、`-TargetHome`、`-SecretsPath` |
+| `.codelk/bin/apply-settings.ps1` | — | `-RefreshRulesOnly`、`-LockHeld`（父腳本用） |
+| `.codelk/bin/sync-models.ps1` | — | `-TimeoutSec`、`-OllamaTimeoutSec`、`-SkipOllama`、`-IncludeOllama`、`-LockHeld`（父腳本用） |
+| `start-claude.ps1`／`start-codex.ps1`／`start-gemini.ps1` | — | 其餘參數原樣轉發給 CLI |
+| `start-vs-code.ps1` | — | `-CleanupPid`、`-CleanupStart`（背景守望專用） |
+| `.codelk/scripts/lint-ps.ps1`（母版；project 亦隨 `.codelk/**` 帶走） | — | `-Root` |
+
+### 檔案位置速查
+
+| 想知道什麼 | 看哪裡 |
+|---|---|
+| 受管檔來源與版本 | `<專案>/.codelk/manifest.json` |
+| 渲染是否最新 | `<專案>/.codelk/local/render-state.json` |
+| 現在誰持鎖 | `<專案>/.codelk/local/.sync.lock` |
+| 哪些工具在跑 | `render-state.json` 的 `activeSessions` |
+| 同步前備份 | `<專案>/.codelk/local/backup/<txId>/`（最多 5 份） |
+| 遷移進度 | `<專案>/.codelk/local/migration-state.json` |
+| 模型清單 | `<專案>/.codelk/local/models-cache.json` |
+| 金鑰 | `<專案>/.codelk/local/secrets.env` |
+| 全域設定備份／manifest | `%USERPROFILE%\.codelk-global\` |
+| 規則檔（會被索引） | `<專案>/.codelk/rules/*.md`（僅根層級） |
+| MCP 定義 | `<專案>/.codelk/settings/mcp.json` |
+| 專案 `.gitignore` 範本 | `templates/framework/gitignore.project.example` |
+
+### 版本與相容性
+
+- 腳本語法：`#Requires -Version 5.1`，禁用 PS 7+ 專屬語法（`??`、`??=`、三元運算子）、`Get-Content`／`Set-Content`／`Out-File`、`ConvertFrom-Json -AsHashtable`；外部檔讀寫用 `.NET` UTF-8 無 BOM API（腳本本身 UTF-8 with BOM + LF）。
+- 修改任何 `.ps1` / `.ps1.example` 後，於倉庫根執行：
+
+  ```powershell
+  pwsh -NoProfile -File .codelk/scripts/lint-ps.ps1
+  powershell.exe -NoProfile -File .codelk/scripts/lint-ps.ps1
+  ```
+
+  兩者都應回傳 `Scanned N file(s), 0 issue(s).`、退出碼 0。規範見 `.codelk/rules/powershell-standards.md`。
+- 派生契約與決策：`docs/derivation.md`；版本號定義：`VERSION`（母版／framework／shared 共用）。
+- 目前母版版本：`0.1.0`；三個 profile 的 `role.json` 經 `export-role.ps1` 坍縮為單一角色。

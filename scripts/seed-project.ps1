@@ -15,7 +15,7 @@
 .PARAMETER TargetDir
   目標專案目錄（必填）。
 .PARAMETER FrameworkDir
-  framework 倉庫根目錄；預設為本腳本所在目錄往上兩層（即上層 framework 倉庫）。
+  framework 倉庫根目錄；預設為本腳本所在目錄（scripts/）的上一層。
 .PARAMETER Force
   目標目錄已存在且非空時清空重建。
 #>
@@ -144,8 +144,7 @@ function Ensure-Dir {
 try {
     # ---------------- 1. 上游 framework 驗證 ----------------
     if ([string]::IsNullOrWhiteSpace($FrameworkDir)) {
-        $scriptDir = Split-Path -Parent $PSScriptRoot
-        $FrameworkDir = Split-Path -Parent $scriptDir
+        $FrameworkDir = Split-Path -Parent $PSScriptRoot
     }
     $FrameworkDir = [System.IO.Path]::GetFullPath($FrameworkDir)
     $fwRolePath = [System.IO.Path]::Combine($FrameworkDir, 'role.json')

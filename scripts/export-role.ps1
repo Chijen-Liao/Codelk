@@ -154,7 +154,12 @@ function Get-SourceFiles {
             $list = New-Object System.Collections.ArrayList
             foreach ($line in @($gitOut)) {
                 if (-not [string]::IsNullOrWhiteSpace($line)) {
-                    [void]$list.Add((ConvertTo-NormPath $line))
+                    $relNorm = ConvertTo-NormPath $line
+                    $absCheck = [System.IO.Path]::Combine($RootPath, ($relNorm -replace '/', [System.IO.Path]::DirectorySeparatorChar))
+                    # --cached 會列出「已追蹤但工作樹已刪除（未 staged）」的檔案；只取磁碟實際存在者
+                    if ([System.IO.File]::Exists($absCheck)) {
+                        [void]$list.Add($relNorm)
+                    }
                 }
             }
             return @($list | Sort-Object)

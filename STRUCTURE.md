@@ -46,9 +46,12 @@ Codelk/
 ├── reports/                             # project：報告（.gitkeep）
 │
 ├── docs/                                # 文件
+│   ├── manual.md                        # 母版專屬：操作手冊（總手冊；派生不帶走）
 │   ├── derivation.md                    # 母版專屬：角色身分證與派生規則（派生不帶走）
-│   ├── framework/                       # → framework 的 docs/（.gitkeep；hoist）
-│   └── project/                         # → project 的 docs/（.gitkeep；hoist）
+│   ├── framework/                       # → framework 的 docs/（hoist）
+│   │   └── USER-GUIDE.md                #   framework 倉庫使用者手冊（派生後為 docs/USER-GUIDE.md）
+│   └── project/                         # → project 的 docs/（hoist）
+│       └── USER-GUIDE.md                #   業務專案使用者手冊（派生後為 docs/USER-GUIDE.md）
 │
 ├── templates/                           # 範本（依角色分層；派生時 hoist 至 templates/）
 │   ├── framework/                       #   → framework 的 templates/（初始化與骨架範本）
@@ -114,12 +117,12 @@ Codelk/
 | `role.json`、`LICENSE`、`CHANGELOG.md`、`.gitattributes` | 三 profile 共有 |
 | `VERSION`、`framework.json`（僅 framework） | framework、shared |
 | `scripts/{seed-project,sync-framework,sync-shared,migrate-v02}.ps1`、`scripts/optional/` | framework |
-| `templates/framework/`、`docs/framework/` | framework |
+| `templates/framework/`、`docs/framework/`（含 `USER-GUIDE.md`） | framework |
 | `.codelk/bin/**`（`codelk-common.ps1`、`apply-settings.ps1`、`sync-models.ps1`） | framework（實體檔；同步由 `sync-framework.ps1` 維護） |
 | `.codelk/{rules,roles,skills}/**`、`.codelk/settings/mcp.json`、`CLAUDE.md` | shared（project 亦可用同名目錄） |
-| `src/`、`tests/`、`scripts/`、`config/`、`assets/`、`docs/project/`、`plans/`、`data/`、`output/`、`reports/`、`templates/project/`、`.codelk/**`、`.claude/`、`.codex/`、`.gemini/`、`start-*.ps1`、`AGENTS.md`、`GEMINI.md` | project |
+| `src/`、`tests/`、`scripts/`、`config/`、`assets/`、`docs/project/`（含 `USER-GUIDE.md`）、`plans/`、`data/`、`output/`、`reports/`、`templates/project/`、`.codelk/**`、`.claude/`、`.codex/`、`.gemini/`、`start-*.ps1`、`AGENTS.md`、`GEMINI.md` | project |
 | `scripts/export-role.ps1` | 僅母版（三 profile 均 excludes） |
-| `docs/derivation.md` | 僅母版（不屬 docs/framework 或 docs/project，派生天然不帶走） |
+| `docs/derivation.md`、`docs/manual.md` | 僅母版（不屬 docs/framework 或 docs/project，派生天然不帶走） |
 | `STRUCTURE.md`、`ARCHITECTURE.md`、`README.md` | project（framework／shared 另有 rootMaps 落根版本） |
 
 > 權威定義以 [role.json](role.json) 為準；上表為速查，衝突時以 role.json 為準。

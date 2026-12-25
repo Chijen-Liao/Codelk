@@ -335,29 +335,29 @@ function Render-JsonToolSettings {
     if ($null -eq $doc) { $doc = [pscustomobject]@{} }
 
     $rendered = ConvertTo-JsonToolObject -Tool $Tool -Servers $Servers
-    Set-Prop -Object $doc -Name 'mcpServers' -Value $rendered
+    $managedHash = Get-CanonicalJsonHash -Value $rendered
 
-    $newText = ConvertTo-JsonText -Value $doc
-    $managedText = ConvertTo-JsonText -Value $rendered
+    # 受控內容（mcpServers）相同即視為 UNCHANGED：工具執行期可能改寫同檔其他欄位或排版，
+    # 不因這些差異重寫整個檔案（避免與執行期狀態互踩）。
     $oldText = ''
     if ($exists) { $oldText = Read-Text -Path $abs }
-    if ($exists -and ($newText -ceq $oldText)) {
-        $fileHash = Get-FileSha256 -Path $abs
-        return [pscustomobject]@{ RelPath = $RelPath; Status = 'UNCHANGED'; FileHash = ('sha256:' + $fileHash); ManagedHash = ('sha256:' + (Get-Sha256Hex -Text $managedText)) }
+    if ($exists) {
+        $currentServers = Get-Prop -Object $doc -Name 'mcpServers'
+        if ($null -eq $currentServers) { $currentServers = [pscustomobject]@{} }
+        $currentHash = Get-CanonicalJsonHash -Value $currentServers
+        if ($currentHash -eq $managedHash) {
+            $fileHash = Get-FileSha256 -Path $abs
+            return [pscustomobject]@{ RelPath = $RelPath; Status = 'UNCHANGED'; FileHash = ('sha256:' + $fileHash); ManagedHash = $managedHash }
+        }
     }
-    if (-not $exists -and (DocIsEmpty -Doc $doc -Rendered $rendered)) {
-        return [pscustomobject]@{ RelPath = $RelPath; Status = 'UNCHANGED'; FileHash = ('sha256:' + (Get-Sha256Hex -Text $newText)); ManagedHash = ('sha256:' + (Get-Sha256Hex -Text $managedText)) }
-    }
+
+    Set-Prop -Object $doc -Name 'mcpServers' -Value $rendered
+    $newText = ConvertTo-JsonText -Value $doc
+    # 即使 mcpServers 為空也建立檔案：render-state 的受控雜湊驗校需要該檔存在。
     Write-TextAtomic -Path $abs -Content $newText
     $status = 'CREATED'
     if ($exists) { $status = 'UPDATED' }
-    return [pscustomobject]@{ RelPath = $RelPath; Status = $status; FileHash = ('sha256:' + (Get-Sha256Hex -Text $newText)); ManagedHash = ('sha256:' + (Get-Sha256Hex -Text $managedText)) }
-}
-
-function DocIsEmpty {
-    param([object]$Doc, [object]$Rendered)
-    if ($null -ne $Rendered -and @($Rendered.PSObject.Properties).Count -gt 0) { return $false }
-    return (@($Doc.PSObject.Properties).Count -le 1)
+    return [pscustomobject]@{ RelPath = $RelPath; Status = $status; FileHash = ('sha256:' + (Get-Sha256Hex -Text $newText)); ManagedHash = $managedHash }
 }
 
 function ConvertTo-TomlString {

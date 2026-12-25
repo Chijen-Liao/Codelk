@@ -22,7 +22,7 @@ $script:Root = $PSScriptRoot
 $script:LockPath = ''
 $script:AcquiredLock = $false
 $script:ExitCode = 0
-$script:RendererVersion = '1.0.0'
+$script:RendererVersion = '1.1.0'
 $script:ManagedStart = '<!-- CODELK:MANAGED:START -->'
 $script:ManagedEnd = '<!-- CODELK:MANAGED:END -->'
 
@@ -158,6 +158,11 @@ try {
     }
     foreach ($iv in $script:IsolationVars) {
         [System.Environment]::SetEnvironmentVariable([string]$iv.Name, [string]$iv.Value)
+    }
+    # 非機密引導：隔離工作區信任與認證型別（金鑰本身由 secrets.env 注入行程環境變數）
+    [System.Environment]::SetEnvironmentVariable('GEMINI_CLI_TRUST_WORKSPACE', 'true')
+    if (-not [string]::IsNullOrWhiteSpace((Get-CodelkValue -Secrets $secrets -Name 'GEMINI_API_KEY'))) {
+        [System.Environment]::SetEnvironmentVariable('GEMINI_CLI_AUTH_OVERRIDE', 'gemini-api-key')
     }
 
     $cliArgs = @()
