@@ -22,7 +22,7 @@ Codelk/
 ├── STRUCTURE.md                         # 本文件（母版／project）
 ├── CHANGELOG.md
 ├── LICENSE                              # MIT 授權（已填）
-├── start-claude.ps1                     # `# TODO` 註解佔位（嚴禁嵌金鑰；內容待實作）
+├── start-claude.ps1                     # 隔離啟動器（嚴禁嵌金鑰；範本：templates/framework/start-*.ps1.example）
 ├── start-codex.ps1
 ├── start-gemini.ps1
 ├── start-vs-code.ps1
@@ -31,11 +31,11 @@ Codelk/
 ├── tests/                               # project 測試（.gitkeep）
 ├── scripts/                             # 可執行工具
 │   ├── export-role.ps1                  # ★ 母版派生器（僅 template 擁有；三 profile 均 excludes）
-│   ├── seed-project.ps1                 # framework 角色（佔位：# TODO）
-│   ├── sync-framework.ps1               # framework 角色（佔位）
-│   ├── sync-shared.ps1                  # framework 角色（佔位）
-│   ├── migrate-v02.ps1                  # framework 角色（佔位）
-│   └── optional/install-global.ps1      # framework 角色（佔位）
+│   ├── seed-project.ps1                 # framework 角色：以 framework 倉庫初始化業務專案
+│   ├── sync-framework.ps1               # framework 角色：通道 1（框架腳本同步）
+│   ├── sync-shared.ps1                  # framework 角色：通道 2（共用資產同步）
+│   ├── migrate-v02.ps1                  # framework 角色：0.2.0 → 新結構三階段冪等遷移
+│   └── optional/install-global.ps1      # framework 角色：可選的全域設定寫入器（Claude／Codex／Gemini）
 ├── config/                              # project（.gitkeep）
 ├── assets/                              # project（.gitkeep）
 ├── plans/                               # project（.gitkeep）
@@ -91,17 +91,17 @@ Codelk/
 │   │   └── mcp.json                     #   MCP 定義（最小合法 JSON {}）
 │   ├── bin/                             # 【框架所有】框架腳本（framework profile 直接 owns 實體）
 │   │   ├── codelk-common.ps1            #   共用函式庫（鎖、狀態、Hash、原子寫入、會話）
-│   │   ├── apply-settings.ps1           #   # TODO 註解佔位
-│   │   └── sync-models.ps1              #   # TODO 註解佔位
+│   │   ├── apply-settings.ps1           #   渲染 MCP 設定與 AGENTS.md 受控區塊（含鎖與會話檢查）
+│   │   └── sync-models.ps1              #   更新 .codelk/local/models-cache.json（不寫其他檔）
 │   └── local/                           # 【.gitignore / 本機私密】
 │       └── backup/                      #   同步前備份
 │
 ├── .claude/                             # 【.gitignore】Claude Code 隔離運行殼
 │   └── settings.json                    #   最小合法 JSON {}
 ├── .codex/                              # 【.gitignore】Codex CLI 隔離運行殼
-│   └── config.toml                      #   註解佔位
+│   └── config.toml                      #   本機最小註解佔位（由 apply-settings.ps1 寫入受控區塊）
 └── .gemini/                             # 【.gitignore】Gemini CLI 隔離運行殼
-    └── settings.json                    #   最小合法 JSON {}
+    └── settings.json                    #   MCP 設定（最小合法 JSON {}）
 ```
 
 > 派生時 hoist：`templates/framework/**`、`docs/framework/**`、`templates/project/**`、`docs/project/**` 各自剝離中間資料夾回到目標的 `templates/`／`docs/`；`rootMaps` 落根見 [docs/derivation.md](docs/derivation.md)。

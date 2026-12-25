@@ -158,7 +158,7 @@ v9 以 `.codelk/eco/` 與 `.codelk/project/` 兩個獨立子資料夾區分「�
 ### 刻意未建立
 1. **`.codelk/eco/`、`.codelk/project/`（v9 三分法的巢狀分層）**：**不設**。治理資產以 `.codelk/` 頂層目錄表達；未來共用資產直接納入同名目錄（詳見第三節）。
 2. **`.codelk/manifest.json`**：由 `seed-project.ps1` 初始化時生成（`role` 須為 `framework` 或派生後的 project）；母版階段手寫會破壞受管 Hash。
-3. **`start-*.ps1`、`.codelk/bin/*.ps1`、`scripts/*.ps1` 的內容**：均為 `# TODO` 註解佔位；正式內容待依 v9 實作填入。
+3. **`start-*.ps1`、`.codelk/bin/*.ps1`、`scripts/*.ps1` 的內容**：均已完成實作（取代早期 `# TODO` 佔位），且全數通過 `.codelk/scripts/lint-ps.ps1` 靜態檢查。
 4. **`.claude/`、`.codex/`、`.gemini/` 運行殼子目錄**：僅最小合法佔位，不入庫；其餘由啟動器／`apply-settings.ps1` 寫入。
 5. **`.codelk/local/` 狀態檔**：`secrets.env`、`models-cache.json`、`render-state.json`、`.sync.lock`、`migration-state.json` 由執行期腳本建立。
 6. **`.codelk/rules/`、`.codelk/skills/`、`.codelk/roles/` 內容**：空目錄佔位；規則、技能、角色待實際需要時撰寫。
@@ -168,15 +168,12 @@ v9 以 `.codelk/eco/` 與 `.codelk/project/` 兩個獨立子資料夾區分「�
 
 **接續路線圖（搬移後接續事項；完整版見 [plans/001-bootstrap-roadmap.md](plans/001-bootstrap-roadmap.md)）**
 
-1. **初始化與作者設定**：執行 `git init`，於 repo 層設定 `user.name "Chi-Jen.Liao"` 與 `user.email "cjen.liao@gmail.com"` 並完成首次提交。
+1. **初始化與作者設定**：執行 `git init`，於 repo 層設定 `user.name "Chi-Jen.Liao"` 與 `user.email "cjen.liao@gmail.com"` 並完成首次提交。（已完成）
 2. **遠端與日誌連結**：建立遠端倉庫（如 `https://github.com`）後，補齊 `CHANGELOG.md` 底部的 `[Unreleased]` 比較連結 URL。
-3. **核心腳本實作順序**：依序實作
-   `scripts/export-role.ps1`（依 [docs/derivation.md](docs/derivation.md) 7 條契約）
-   → `start-*.ps1` 與 `.codelk/bin/apply-settings.ps1`（本地三工具隔離運行）
-   → `seed-project.ps1`、`sync-framework.ps1`、`sync-shared.ps1`、`migrate-v02.ps1`、`sync-models.ps1`。
+3. **核心腳本實作順序**：已全數實作完成（`export-role.ps1` → `start-*.ps1`／`apply-settings.ps1` → `seed-project.ps1`、`sync-framework.ps1`、`sync-shared.ps1`、`sync-models.ps1`、`migrate-v02.ps1` → `optional/install-global.ps1`），並於沙盒雙版本驗證。
 4. **發布前整理（可選）**：切出第一個正式版（如 `v0.1.0`）前，將 `CHANGELOG.md` 中 `[Unreleased]` 的反覆過程條目合併為最終淨變化。
 
-> 現況備註：`scripts/*.ps1`、`start-*.ps1`、`.codelk/bin/*.ps1` 目前均為 `# TODO` 佔位。
+> 現況備註：全倉庫 `.ps1` 腳本 100% 實作完畢，零 `# TODO` 佔位；僅剩遠端倉庫建立與發布前整理兩項待辦。
 
 ---
 

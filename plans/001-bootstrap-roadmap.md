@@ -7,9 +7,9 @@
 ## 接續事項（移位後）
 
 ### 1. 初始化與作者設定
-- [ ] 執行 `git init`。
-- [ ] repo 層設定 `user.name "Chi-Jen.Liao"`、`user.email "cjen.liao@gmail.com"`。
-- [ ] 確認追蹤檔案數後完成首次提交：`chore: initialize Codelk universal template baseline`。
+- [x] 執行 `git init`。
+- [x] repo 層設定 `user.name "Chi-Jen.Liao"`、`user.email "cjen.liao@gmail.com"`。
+- [x] 確認追蹤檔案數後完成首次提交：`chore: initialize Codelk universal template baseline`。
 
 ### 2. 遠端與日誌連結
 - [ ] 建立遠端倉庫（如 `https://github.com`）。
@@ -17,9 +17,10 @@
       `[Unreleased]: https://<host>/<owner>/<repo>/compare/vX.Y.Z...HEAD`
 
 ### 3. 核心腳本實作順序
-- [ ] `scripts/export-role.ps1` — 依 [docs/derivation.md](../docs/derivation.md) 的 7 條契約（excludes 優先、hoist、role 坍縮、自描述同步、母版防護、rootMaps、派生後驗證）。
-- [ ] `start-*.ps1` 與 `.codelk/bin/apply-settings.ps1` — 本地三工具（Claude Code／Codex CLI／Gemini CLI＋VS Code）隔離運行。
-- [ ] `scripts/seed-project.ps1`、`scripts/sync-framework.ps1`、`scripts/sync-shared.ps1`、`scripts/migrate-v02.ps1`、`.codelk/bin/sync-models.ps1`。
+- [x] `scripts/export-role.ps1` — 依 [docs/derivation.md](../docs/derivation.md) 的 7 條契約（excludes 優先、hoist、role 坍縮、自描述同步、母版防護、rootMaps、派生後驗證）。
+- [x] `start-*.ps1` 與 `.codelk/bin/apply-settings.ps1` — 本地三工具（Claude Code／Codex CLI／Gemini CLI＋VS Code）隔離運行。
+- [x] `scripts/seed-project.ps1`、`scripts/sync-framework.ps1`、`scripts/sync-shared.ps1`、`scripts/migrate-v02.ps1`、`.codelk/bin/sync-models.ps1`。
+- [x] `scripts/optional/install-global.ps1` — 可選全域設定寫入器。
 
 ### 4. 發布前整理（可選）
 - [ ] 切出第一個正式版（如 `v0.1.0`）前，將 `CHANGELOG.md` 中 `[Unreleased]` 的反覆過程條目合併為最終淨變化。
