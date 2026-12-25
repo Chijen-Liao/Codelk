@@ -1,7 +1,7 @@
 # Codelk 操作手冊（母版總手冊）
 
 > 定位：**母版維護者與首次接觸 Codelk 體系的人的完整操作手冊**。位於 `docs/` 根層，比照 [docs/DERIVATION.md](DERIVATION.md) 屬於母版專屬文件，執行 `scripts/export-role.ps1` 派生時**不會**隨任何 profile 帶走。
-> 第一次使用請先看 [docs/GETTING-STARTED.md](GETTING-STARTED.md) 的線性起手路徑；本手冊是查詢用的完整參考。
+> 第一次使用請先看 [docs/GETTING-STARTED.md](GETTING-STARTED.md) 的線性起手路徑；本手冊是查詢用的完整參考。要在母版裡改檔案、驗證與發佈，見 [docs/MAINTAINING.md](MAINTAINING.md)。
 > 派生倉庫各自的使用手冊：framework 倉庫的 `docs/USER-GUIDE.md`（來源：[docs/framework/USER-GUIDE.md](framework/USER-GUIDE.md)）、project 倉庫的 `docs/USER-GUIDE.md`（來源：[docs/project/USER-GUIDE.md](project/USER-GUIDE.md)）。
 > 設計取捨見 [ARCHITECTURE.md](../ARCHITECTURE.md)、目錄地圖見 [STRUCTURE.md](../STRUCTURE.md)、派生契約見 [docs/DERIVATION.md](DERIVATION.md)。
 

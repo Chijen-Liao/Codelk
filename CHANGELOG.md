@@ -9,6 +9,7 @@
 - **起手路徑 `docs/GETTING-STARTED.md`**：給第一次從 GitHub 取得母版的人，線性走完「派生 framework（可選 shared）→ `seed-project.ps1` 播種 → 填金鑰 → 渲染並啟動 → 收尾」；含預期輸出、驗收與常見卡點，並附「派生 project vs 播種」對照表。`README.md` 新增「你是誰？」分流表。
 - **檔案命名與讀者區隔規範**：新增 `.codelk/docs/file-naming.md`（並以 `templates/framework/.codelk/docs/file-naming.md.example` 隨 `seed-project` 帶入專案；`AGENTS.md` 與 `AGENTS.md.example` 規則索引引用）。入口文件全大寫＝人讀（`README.md`、`GETTING-STARTED.md`、`MANUAL.md`、`DERIVATION.md`、`USER-GUIDE.md`）；全小寫 kebab-case＝代理讀（`.codelk/rules/*.md`、`.codelk/docs/*.md`）；`AGENTS.md`／`CLAUDE.md`／`GEMINI.md`／`SKILL.md` 為工具例外。
 - **專案內建使用者手冊範本**：`templates/framework/docs/USER-GUIDE.md.example`，`seed-project.ps1` 播種時落為專案 `docs/USER-GUIDE.md`。
+- **母版維護者手冊 `docs/MAINTAINING.md`**：母版不是執行環境的說明、檔案歸屬對照、重複檔清單、修改 → lint → 派生／播種暫存驗證 → 發版 → 推送下游的循環、常見疏失與已知缺口；`README.md` 的「你是誰？」與 `docs/MANUAL.md` 開頭連到它。
 
 ### Changed
 - **母版人讀文件改名**：`docs/manual.md` → `docs/MANUAL.md`、`docs/derivation.md` → `docs/DERIVATION.md`，全部現行引用同步更新（歷史 CHANGELOG 條目保留原檔名）。
@@ -17,6 +18,8 @@
 - **`templates/framework/.codelk/settings/mcp.json.example`**：改為 `{ "mcpServers": {} }`，避免新播種專案首次渲染出現 `${EXAMPLE_API_KEY}` 缺值警告。
 - **`templates/framework/.codelk/local/secrets.env.example`**：補齊全部鍵名（`CODEX_MODEL`、`OPENAI_MODEL`、`OPENAI_API_KEY`、`GOOGLE_GEMINI_BASE_URL`、`GEMINI_MODEL`、`OLLAMA_BASE_URL`、`ANTHROPIC_API_KEY`），註解改為整行避免被當成值的一部分。
 - **`docs/MANUAL.md` 第 7 節依 `apply-settings.ps1` 實際行為逐項校對**：補上 JSON 工具的 `type` 欄位、Codex 不寫 `headers`、`env_vars` 只認整串 `${VAR}`、警告於結果行之後以黃字印出、MCP 行實際欄寬（22）與 `CREATED` 狀態、`rulesIndex`／`render` 狀態為整份 state 變更聯集、空 `mcpServers` 的寫法；空 `mcp.json` 的描述在 project 手冊與範本同步更正。
+- **`docs/project/USER-GUIDE.md` 與 `templates/framework/docs/USER-GUIDE.md.example` 對齊**：兩份內容一致（含 MCP server 欄位格式說明）；`docs/MAINTAINING.md` 記為重複檔，改動時一起改。
+- **`templates/framework/AGENTS.md.example` 規則條件化**：新播種專案若尚無 `.codelk/rules/powershell-standards.md` 或 `.codelk/scripts/lint-ps.ps1`（需 `sync-shared` 或額外帶入才有），不再指向不存在的檔。
 
 ## [0.1.0] - 2026-12-25
 

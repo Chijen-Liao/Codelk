@@ -9,7 +9,7 @@
 | 你的身分 | 從這裡開始 |
 |---|---|
 | 第一次下載母版，想開一個業務專案 | [docs/GETTING-STARTED.md](docs/GETTING-STARTED.md) |
-| 要維護母版（改角色定義、腳本、模板） | [docs/MANUAL.md](docs/MANUAL.md) |
+| 要維護母版（改角色定義、腳本、模板） | [docs/MAINTAINING.md](docs/MAINTAINING.md)（功能參考見 [docs/MANUAL.md](docs/MANUAL.md)） |
 | 已取得 framework 倉庫，要播種或同步既有專案 | [docs/framework/USER-GUIDE.md](docs/framework/USER-GUIDE.md) |
 | 已在業務專案內工作 | 專案根目錄的 `docs/USER-GUIDE.md` |
 
@@ -21,6 +21,7 @@
 | 文件 | 內容 |
 |---|---|
 | [docs/GETTING-STARTED.md](docs/GETTING-STARTED.md) | **起手路徑**：從母版到下一個可執行的專案（線性步驟） |
+| [docs/MAINTAINING.md](docs/MAINTAINING.md) | **母版維護者手冊**：在母版改東西 → 驗證 → 發佈的循環 |
 | [docs/MANUAL.md](docs/MANUAL.md) | **操作手冊（母版總手冊）**：概念模型、所有腳本用法、疑難排解、參數與檔案速查 |
 | [docs/framework/USER-GUIDE.md](docs/framework/USER-GUIDE.md) | framework 倉庫使用者手冊（派生時 hoist 為 `docs/USER-GUIDE.md`） |
 | [docs/project/USER-GUIDE.md](docs/project/USER-GUIDE.md) | project（業務專案）使用者手冊（派生時 hoist 為 `docs/USER-GUIDE.md`） |

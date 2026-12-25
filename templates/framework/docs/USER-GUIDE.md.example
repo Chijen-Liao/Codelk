@@ -1,13 +1,13 @@
 # Codelk Project 使用者手冊
 
 > 對象：已經在一個業務專案內工作的人。
-> 這份文件是線性流程：照著步驟做即可。完整參考請看 framework 倉庫的 `docs/USER-GUIDE.md`（若你手上只有本專案，先照本文件的步驟即可）。
-> 本文件由 `seed-project.ps1` 從 framework 的 `templates/docs/USER-GUIDE.md.example` 複製到專案 `docs/USER-GUIDE.md`。
+> 這份文件是線性流程：照著步驟做即可；需要完整參考時見 framework 倉庫的 `docs/USER-GUIDE.md`（若你手上只有本專案，先照本文件的步驟即可）。
+> 本文件可能來自 `seed-project.ps1` 播種（framework 的 `templates/docs/USER-GUIDE.md.example` 複製到專案 `docs/USER-GUIDE.md`），或母版 `export-role.ps1 -Role project` 的 `docs/project/USER-GUIDE.md` hoist 而來；兩者內容相同。
 
 ## 先確認你手上的是哪一種 project 目錄
 
 - **有 `.codelk/manifest.json`**：正常播種的業務專案，可以執行接下來所有步驟。
-- **沒有 `.codelk/manifest.json`**（也通常沒有 `.claude/`、`.codex/`、`.gemini/` 與 `.codelk/local/`）：這是母版 `export-role.ps1 -Role project` 的快照，**不能同步也不能直接啟動**。請改用 framework 的 `seed-project.ps1` 建立專案（見框架倉庫的 `docs/USER-GUIDE.md`）。
+- **沒有 `.codelk/manifest.json`**（也通常沒有 `.claude/`、`.codex/`、`.gemini/` 與 `.codelk/local/`）：這是母版 `export-role.ps1 -Role project` 的快照，**不能同步也不能直接啟動**。請改用 framework 的 `seed-project.ps1` 建立專案（見 framework 的 `docs/USER-GUIDE.md`）。
 
 ## 步驟 1：填入金鑰
 
@@ -53,7 +53,7 @@ pwsh -NoProfile -File start-claude.ps1 -p "Reply with exactly OK"
   - `.codex/config.toml` 的 `# CODELK:MANAGED:START/END` 區塊（`${VAR}` 轉為 `env_vars = ["VAR"]`；
     字面值才寫入 `.env` 表）
   - `${VAR}` 佔位符原樣保留，缺值只印黃色警告、不中止、不寫明文。
-  - 剛播種的範本 `mcp.json` 是 `{ "mcpServers": {} }`（無 MCP）；需要時再把 Server 定義加進去（格式見 framework 的 `docs/USER-GUIDE.md`）。
+  - 剛播種的範本 `mcp.json` 是 `{ "mcpServers": {} }`（無 MCP）；需要時再把 Server 定義加進去：`mcpServers` 下每個具名 server 需有 `command` 或 `url`（例如 `{ "command": "npx", "args": ["-y", "<套件>"], "env": { "API_KEY": "${EXAMPLE_API_KEY}" } }` 或 `{ "url": "https://..." }`）；只有值「整串」為 `${VAR}` 的 `env` 項會轉成 Codex 的 `env_vars`。
 
 ```powershell
 pwsh -NoProfile -File .codelk/bin/apply-settings.ps1

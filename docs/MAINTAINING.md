@@ -1,0 +1,155 @@
+# Codelk 母版維護者手冊
+
+> 對象：維護本倉庫（**母版**，`role.json` 的 `"role": "template"`）的人。
+> 第一次使用母版、想建立業務專案的人請看 [docs/GETTING-STARTED.md](GETTING-STARTED.md)；完整功能參考見 [docs/MANUAL.md](MANUAL.md)。
+> 這份文件只講「在母版裡改東西 → 驗證 → 發佈」的循環。
+
+## 先理解：母版不是執行環境
+
+- 母版是**原始碼倉庫**，只允許執行 `scripts/export-role.ps1` 派生角色倉庫。`seed-project.ps1`、`sync-framework.ps1`、`sync-shared.ps1`、`.codelk/bin/apply-settings.ps1`、`.codelk/bin/sync-models.ps1` 與 `start-*.ps1` 在母版根目錄都會被「母版防護」（`role = template`）拒絕。
+- 母版根目錄有 `start-*.ps1` 與 `.codelk/`，但**沒有** `.codelk/manifest.json`、沒有 `.codelk/local/secrets.env`，也不需要金鑰。
+- **沒有隔離啟動器、沒有渲染產物**：`apply-settings.ps1` 在母版不執行，所以母版 `AGENTS.md` 的 `<!-- CODELK:MANAGED:START/END -->` 區塊永遠是占位註解；規則索引（`**規則索引**` 底下的項目）在母版與 `templates/framework/AGENTS.md.example` 中**手動維護**。新播種的專案才會由 `apply-settings.ps1` 自動生成受控區塊。
+- **母版的 agent 入口仍在**：根目錄 `AGENTS.md`、`CLAUDE.md`（`@AGENTS.md`）、`GEMINI.md` 都在版控內；代理規範在 `.codelk/rules/powershell-standards.md` 與 `.codelk/docs/file-naming.md`。維護母版時直接在此目錄開 agent 即可。
+- `.claude/`、`.codex/`、`.gemini/` 被 `.gitignore` 根錨定忽略、**不入庫**；你本機可以有這些目錄供 agent 使用，但不會被提交，也不會被派生帶走。母版因此沒有「三工具運行殼」——那是 `project` 角色的事。
+
+## 一次性的環境準備
+
+1. 取得母版：`git clone <URL> Codelk`（或下載 ZIP）。
+2. 確認 PowerShell 5.1+ 或 PowerShell 7+；執行腳本統一用 `pwsh -NoProfile -File <path>` 或 `powershell.exe -NoProfile -File <path>`，**禁止** `-ExecutionPolicy Bypass`。
+3. 確認 Git；建議設定好 `user.name` / `user.email`。
+4. （可選）母版根目錄直接開 agent 即可，不需要 `secrets.env`、不需要啟動器。
+
+## 日常維護循環
+
+### 步驟 1：定位與閱讀
+
+開始前先看：
+
+- [AGENTS.md](../AGENTS.md)（母版規則索引）與 `.codelk/rules/`、`.codelk/docs/` 兩份規範
+- [docs/MAINTAINING.md](MAINTAINING.md)（本文件）
+- [docs/DERIVATION.md](DERIVATION.md)（`role.json` 與派生契約）
+- [STRUCTURE.md](../STRUCTURE.md)（目錄地圖與角色歸屬）
+
+### 步驟 2：判斷改動屬於哪個角色
+
+每個檔案屬哪個 profile 由 [role.json](../role.json) 的 `owns`／`excludes` 決定；改錯位置等於白改。常用對照：
+
+| 你想改什麼 | 改哪裡 | 會怎麼被帶走 |
+|---|---|---|
+| 角色切分、 owns／excludes | 根目錄 `role.json` | 派生規則；改完重派生驗證 |
+| 派生器本身 | `scripts/export-role.ps1` | 僅母版（三 profile 皆 excludes） |
+| 播種器、同步器、遷移器、全域設定器 | `scripts/*.ps1`（`optional/` 除外） | framework profile → framework 倉庫 |
+| 專案骨架範本（`AGENTS.md`、`start-*.ps1`、`.codelk/*`、`.claude/.codex/.gemini` 初始設定…） | `templates/framework/**` | framework profile 的 `templates/` → `seed-project.ps1` 落至新專案 |
+| 共用規則與規範 | `.codelk/rules/**`、`.codelk/roles/**`、`.codelk/skills/**`、`.codelk/settings/mcp.json` | shared profile → shared 倉庫 |
+| 業務專案用的文件範本 | `templates/project/**` | project profile 的 `templates/` |
+| 給代理看的治理文件 | `.codelk/docs/*.md`（小寫 kebab-case） | project profile 的 `.codelk/docs/`；若也要給新專案，另放 `templates/framework/.codelk/docs/*.md.example` |
+| 母版專屬文件（人讀） | `docs/MANUAL.md`、`docs/DERIVATION.md`、`docs/GETTING-STARTED.md`、`docs/MAINTAINING.md` | 不隨任何 profile 帶走 |
+| framework／project 的衍生文件 | `docs/framework/USER-GUIDE.md`、`docs/project/USER-GUIDE.md` | 各自 hoist 為該倉庫的 `docs/USER-GUIDE.md` |
+| 根目錄人讀文件 | `README.md`、`ARCHITECTURE.md`、`STRUCTURE.md`、`CHANGELOG.md`、`LICENSE` | project profile（framework／shared 另有自己的 rootMaps README） |
+
+**需要特別留意的重複檔**（母版裡同時存在兩份、必須手動保持一致）：
+
+| 檔案 | 另一份在哪 | 用途 |
+|---|---|---|
+| `start-*.ps1`（根目錄 4 支） | `templates/framework/start-*.ps1.example` | 根目錄給 project profile；`.example` 給 `seed-project` 落成新專案 |
+| `.codelk/docs/file-naming.md` | `templates/framework/.codelk/docs/file-naming.md.example` | 母版代理規範／新專案範本 |
+| `docs/project/USER-GUIDE.md` | `templates/framework/docs/USER-GUIDE.md.example` | 派生 project 用的版本／播種時的版本（目前內容相同，改動時一起改） |
+| `AGENTS.md` | `templates/framework/AGENTS.md.example` | 母版入口（受控區塊為占位）／新專案範本 |
+
+**不會被帶走的東西**：`docs/MANUAL.md`、`docs/DERIVATION.md`、`docs/GETTING-STARTED.md`、`docs/MAINTAINING.md`、`scripts/export-role.ps1`、`dist/`、`plans/`、`reports/`（project 除外）、母版自身的 `AGENTS.md` 等（只在 project profile 帶走）。
+
+### 步驟 3：修改
+
+- 依 `.codelk/rules/powershell-standards.md` 寫 `.ps1`／`.ps1.example`（UTF-8 with BOM + LF、`#Requires -Version 5.1`、禁用 `Get-Content`／`Set-Content`／`Out-File`、外部檔 UTF-8 無 BOM、`-LiteralPath`、CLI shim 規則）。
+- 依 `.codelk/docs/file-naming.md` 命名新文件：入口文件全大寫＝人讀；全小寫 kebab-case＝代理讀；`AGENTS.md`／`CLAUDE.md`／`GEMINI.md`／`SKILL.md` 例外維持全大寫。
+- 新增母版專屬文件放 `docs/` 根層（不屬任何 profile 的 owns，自然不會被帶走）；要隨派生走的放 `docs/framework/` 或 `docs/project/` 並確認 `role.json` 的 owns。
+- 改了母版 `AGENTS.md`／`templates/framework/AGENTS.md.example` 的規則索引時，兩份一起改（母版不會自動渲染）。
+- 新增或移除 `templates/framework/**` 下的檔案時要留意：`seed-project.ps1` 會把 `templates/` 全部剝 `.example` 落至新專案（排除 `README*.example`、`.gitignore`、`gitignore.project.example`）；不要把不該進新專案的檔案放進去。
+
+### 步驟 4：靜態檢查（改了 `.ps1`／`.ps1.example` 必做）
+
+```powershell
+pwsh -NoProfile -File .codelk/scripts/lint-ps.ps1
+powershell.exe -NoProfile -File .codelk/scripts/lint-ps.ps1
+```
+
+兩者都應回傳 `Scanned N file(s), 0 issue(s).`、退出碼 0。
+
+### 步驟 5：自我驗證
+
+母版不能直接跑業務腳本，驗證方式是「派生到暫存目錄再跑」：
+
+```powershell
+# 1. 派生三個 profile（皆應 Audit : PASS）
+pwsh -NoProfile -File scripts/export-role.ps1 -Role framework -Force
+pwsh -NoProfile -File scripts/export-role.ps1 -Role shared -Force
+pwsh -NoProfile -File scripts/export-role.ps1 -Role project -Force
+
+# 2. 由 framework 播種到暫存目錄（應 Render : OK）
+pwsh -NoProfile -File dist/framework/scripts/seed-project.ps1 -TargetDir dist/_verify -Force
+
+# 3. 驗證渲染可重跑且無變更（應全 UNCHANGED 且無黃色警告）
+pwsh -NoProfile -File dist/_verify/.codelk/bin/apply-settings.ps1
+
+# 4. （可選）驗證同步器
+pwsh -NoProfile -File dist/framework/scripts/sync-framework.ps1 -ProjectDir dist/_verify
+pwsh -NoProfile -File dist/framework/scripts/sync-shared.ps1 -ProjectDir dist/_verify -SharedDir dist/shared
+
+# 5. 清理暫存產物（dist/ 已被 .gitignore 忽略）
+Remove-Item -LiteralPath dist/_verify -Recurse -Force
+```
+
+驗收重點：
+
+- 三個 profile 都印 `Audit     : PASS`；派生結果不含 `scripts/export-role.ps1`，`role.json` 無 `profiles`／`rootMaps`。
+- 播種輸出 `Render     : OK`；`.codelk/settings/mcp.json` 為 `{ "mcpServers": {} }`，第一次 `apply-settings` 不應有任何黃色警告。
+- 修改涉及文件連結時，檢查所有指向 `docs/MANUAL.md`、`docs/DERIVATION.md`、`docs/GETTING-STARTED.md` 的相對連結仍正確（Windows 不分大小寫，請以 git 的實際檔名為準）。
+- 若你改了 `docs/framework/USER-GUIDE.md`／`docs/project/USER-GUIDE.md`，請一併確認 `dist/framework/docs/USER-GUIDE.md` 與 `dist/project/docs/USER-GUIDE.md` 的 hoist 結果。
+
+### 步驟 6：更新版本與變更紀錄
+
+- 更新 `VERSION`（母版／framework／shared 共用同一版號來源）。
+- 在 `CHANGELOG.md` 的 `[Unreleased]` 補條目；發版時改成 `## [x.y.z] - YYYY-MM-DD` 並保留比較連結。**不要改寫舊版本的歷史條目**（例如舊檔名）。
+- 發版時建立 annotated tag：`git tag -a vX.Y.Z -m "..."`。
+
+### 步驟 7：commit、推送與發佈下游
+
+```powershell
+git add -A
+git status --short
+git commit -m "<type>: <summary>"
+git push origin main
+git push origin vX.Y.Z      # 若建立了 tag
+```
+
+下游更新流程（母版改了之後，既有專案怎麼拿到）：
+
+1. 使用者 `git pull` 母版（或重新下載）。
+2. 重新派生 `framework`（與 `shared`）；若要長期保留成獨立倉庫，用 `-OutDir` 放到母版之外（`dist/` 不進版控）。
+3. 由 framework 倉庫執行 `sync-framework.ps1` 與 `sync-shared.ps1` 推送到各專案。
+
+**重要限制**：`templates/framework/**` 的改動**只影響之後新播種的專案**；既有專案不會經同步器收到範本變更。既有專案只會收到：
+
+- `sync-framework.ps1` 推送的 `start-*.ps1` 與 `.codelk/bin/*.ps1`
+- `sync-shared.ps1` 推送的 `.codelk/rules/**`、`.codelk/roles/**`、`.codelk/skills/**`、`.codelk/settings/mcp.json`
+
+要讓既有專案也收到某個範本檔的變更，得另外改同步器受管範圍或請專案自行處理——目前沒有自動機制。
+
+## 常見疏失
+
+| 狀況 | 原因 | 處理 |
+|---|---|---|
+| 在母版跑 `apply-settings`／`start-*` 被拒絕 | 母版防護（`role = template`） | 正常；到派生倉庫或暫存專案驗證 |
+| 改了 `AGENTS.md` 規則索引但新專案沒變 | 忘了同步改 `templates/framework/AGENTS.md.example` | 兩份一起改 |
+| 改了根目錄 `start-*.ps1` 但新專案還是舊版 | 忘了同步 `templates/framework/start-*.ps1.example` | 兩份一起改 |
+| 派生後 `Audit` 失敗 | 新檔案命中 excludes 或 `role.json` 規則互相衝突 | 看 `Audit` 錯誤；先修 `role.json` 或檔案位置 |
+| 新專案第一次渲染出現 `${EXAMPLE_API_KEY}` 警告 | 把 `mcp.json.example` 改回了範例 server | `templates/framework/.codelk/settings/mcp.json.example` 應維持 `{ "mcpServers": {} }` |
+| 提交出現 `.claude/`、`.codex/`、`.gemini/` 或 `.codelk/local/` | 被 `.gitignore` 根錨定忽略的本地執行期目錄不應入庫 | 從索引移除並確認 `.gitignore` 仍生效 |
+| `git status` 有 `dist/` | `dist/` 被忽略，不應出現 | 確認沒有 `-f` 強制加入 |
+| 文件改了名稱但舊連結失效 | Windows 不分大小寫掩蓋錯誤，GitHub 上會 404 | 用 `git grep` 搜舊檔名，全部改掉 |
+
+## 已知缺口（待決）
+
+- **播種出的專案不含 `.codelk/scripts/lint-ps.ps1` 與 `.codelk/rules/powershell-standards.md`**：`seed-project.ps1` 只複製 `templates/framework/`；這兩份在母版根層（`.codelk/scripts/` 屬 project、`.codelk/rules/` 屬 shared）。新專案要透過 `sync-shared` 才拿到 `powershell-standards.md`，`lint-ps.ps1` 不會自動帶入。**已先把 `templates/framework/AGENTS.md.example` 的規則改為條件式**（「若專案內存在 `.codelk/rules/powershell-standards.md`／`.codelk/scripts/lint-ps.ps1` 才讀／才跑」），避免指向不存在的檔；若希望新專案內建這兩份，需決定 canonical 放哪（加進 `templates/framework/.codelk/` 或調整 framework 的 owns），這是後續選項。
+- **手動一致的兩份 project USER-GUIDE 已對齊**：`docs/project/USER-GUIDE.md` 與 `templates/framework/docs/USER-GUIDE.md.example` 目前內容完全相同（`diff` 無差異），兩處各自說明來源；改動時仍需一起改（見上面「重複檔」表）。
+- **母版 `AGENTS.md` 的規則索引手動維護**：因 `apply-settings.ps1` 不在母版執行，受控區塊維持占位；這是設計取捨，不要嘗試繞過母版防護。

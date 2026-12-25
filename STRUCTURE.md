@@ -47,6 +47,7 @@ Codelk/
 │
 ├── docs/                                # 文件（入口文件採全大寫＝人讀）
 │   ├── GETTING-STARTED.md               # 起手路徑（母版專屬；派生不帶走）
+│   ├── MAINTAINING.md                   # 母版維護者手冊（母版專屬；派生不帶走）
 │   ├── MANUAL.md                        # 母版專屬：操作手冊（總手冊；派生不帶走）
 │   ├── DERIVATION.md                    # 母版專屬：角色身分證與派生規則（派生不帶走）
 │   ├── framework/                       # → framework 的 docs/（hoist）
@@ -126,7 +127,7 @@ Codelk/
 | `.codelk/{rules,roles,skills}/**`、`.codelk/settings/mcp.json`、`CLAUDE.md` | shared（project 亦可用同名目錄） |
 | `src/`、`tests/`、`scripts/`、`config/`、`assets/`、`docs/project/`（含 `USER-GUIDE.md`）、`plans/`、`data/`、`output/`、`reports/`、`templates/project/`、`.codelk/**`、`.claude/`、`.codex/`、`.gemini/`、`start-*.ps1`、`AGENTS.md`、`GEMINI.md` | project |
 | `scripts/export-role.ps1` | 僅母版（三 profile 均 excludes） |
-| `docs/DERIVATION.md`、`docs/MANUAL.md`、`docs/GETTING-STARTED.md` | 僅母版（不屬 docs/framework 或 docs/project，派生天然不帶走） |
+| `docs/DERIVATION.md`、`docs/MANUAL.md`、`docs/GETTING-STARTED.md`、`docs/MAINTAINING.md` | 僅母版（不屬 docs/framework 或 docs/project，派生天然不帶走） |
 | `STRUCTURE.md`、`ARCHITECTURE.md`、`README.md` | project（framework／shared 另有 rootMaps 落根版本） |
 
 > 權威定義以 [role.json](role.json) 為準；上表為速查，衝突時以 role.json 為準。
