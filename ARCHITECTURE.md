@@ -169,11 +169,11 @@ v9 以 `.codelk/eco/` 與 `.codelk/project/` 兩個獨立子資料夾區分「�
 **接續路線圖（搬移後接續事項；完整版見 [plans/001-bootstrap-roadmap.md](plans/001-bootstrap-roadmap.md)）**
 
 1. **初始化與作者設定**：執行 `git init`，於 repo 層設定 `user.name "Chi-Jen.Liao"` 與 `user.email "cjen.liao@gmail.com"` 並完成首次提交。（已完成）
-2. **遠端與日誌連結**：建立遠端倉庫（如 `https://github.com`）後，補齊 `CHANGELOG.md` 底部的 `[Unreleased]` 比較連結 URL。
+2. **遠端與日誌連結**：遠端 `origin` 已設為 `https://github.com/Chijen-Liao/Codelk.git`，`CHANGELOG.md` 底部已補 `[Unreleased]`／`[0.1.0]` 比較連結；GitHub 遠端倉庫建立後首次推送 `main` 與 `v0.1.0`。
 3. **核心腳本實作順序**：已全數實作完成（`export-role.ps1` → `start-*.ps1`／`apply-settings.ps1` → `seed-project.ps1`、`sync-framework.ps1`、`sync-shared.ps1`、`sync-models.ps1`、`migrate-v02.ps1` → `optional/install-global.ps1`），並於沙盒雙版本驗證。
-4. **發布前整理（可選）**：切出第一個正式版（如 `v0.1.0`）前，將 `CHANGELOG.md` 中 `[Unreleased]` 的反覆過程條目合併為最終淨變化。
+4. **發布前整理（可選）**：`CHANGELOG.md` 的 `[Unreleased]` 開發過程已合併為 `[0.1.0] - 2026-12-25` 淨變化清單（已完成）。
 
-> 現況備註：全倉庫 `.ps1` 腳本 100% 實作完畢，零 `# TODO` 佔位；僅剩遠端倉庫建立與發布前整理兩項待辦。
+> 現況備註：全倉庫 `.ps1` 腳本 100% 實作完畢，零 `# TODO` 佔位；發布前整理已完成並建立 `v0.1.0`；僅剩 GitHub 遠端倉庫建立與首次推送。
 
 ---
 

@@ -12,9 +12,8 @@
 - [x] 確認追蹤檔案數後完成首次提交：`chore: initialize Codelk universal template baseline`。
 
 ### 2. 遠端與日誌連結
-- [ ] 建立遠端倉庫（如 `https://github.com`）。
-- [ ] 補齊 `CHANGELOG.md` 底部 `[Unreleased]` 比較連結 URL：
-      `[Unreleased]: https://<host>/<owner>/<repo>/compare/vX.Y.Z...HEAD`
+- [ ] 建立遠端倉庫（如 `https://github.com`；`origin` 已設為 `https://github.com/Chijen-Liao/Codelk.git`，待建立並首次推送）。
+- [x] 補齊 `CHANGELOG.md` 底部比較連結 URL（`[Unreleased]`／`[0.1.0]` → `https://github.com/Chijen-Liao/Codelk/compare/...`）。
 
 ### 3. 核心腳本實作順序
 - [x] `scripts/export-role.ps1` — 依 [docs/derivation.md](../docs/derivation.md) 的 7 條契約（excludes 優先、hoist、role 坍縮、自描述同步、母版防護、rootMaps、派生後驗證）。
@@ -23,7 +22,7 @@
 - [x] `scripts/optional/install-global.ps1` — 可選全域設定寫入器。
 
 ### 4. 發布前整理（可選）
-- [ ] 切出第一個正式版（如 `v0.1.0`）前，將 `CHANGELOG.md` 中 `[Unreleased]` 的反覆過程條目合併為最終淨變化。
+- [x] 切出第一個正式版 `v0.1.0`（2026-12-25）：將 `CHANGELOG.md` 中 `[Unreleased]` 的反覆過程條目合併為最終淨變化，並建立 annotated tag `v0.1.0`。
 
 ## 驗收標準
 - `git log` 有首次提交，作者為 `Chi-Jen.Liao <cjen.liao@gmail.com>`。
