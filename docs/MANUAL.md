@@ -394,24 +394,27 @@ pwsh -NoProfile -File .codelk/bin/apply-settings.ps1 [-RefreshRulesOnly]
 ### 階段一：規則索引
 
 - 掃描 `.codelk/rules/*.md`（**根層級**，不遞迴子目錄；依檔名排序）。
-- 重寫 `AGENTS.md` 的受控區塊：
+- 重寫 `AGENTS.md` 的受控區塊；實際內容：
 
   ```markdown
   <!-- CODELK:MANAGED:START -->
   ## Active Governance & Rules
-  ...
+
+  Before starting any task, you MUST read the following rule files in priority order (later rules override earlier ones on conflict):
+
   1. `.codelk/rules/domain-rules.md`
   2. `.codelk/rules/project-rules.md`
   <!-- CODELK:MANAGED:END -->
   ```
 
+  沒有規則檔時，清單位置改印 ``(No rule files found under `.codelk/rules/`.)``。
 - 更新 `render-state.json` 的 `rulesIndex`（`files`、`fingerprint`、`blockHash`）。
 - `AGENTS.md` 缺少 `CODELK:MANAGED` 標記時：把受控區塊附加到檔尾（不報錯）；找到 START 卻找不到 END（或反之）才報錯拒絕覆寫；`AGENTS.md` 不存在時直接建立並寫入受控區塊。
 - 規則檔內容／檔名變動後，下次啟動器會偵測 `rules fingerprint changed` 並自動重建。
 
 ### 階段二：三工具 MCP 合併渲染
 
-來源：`.codelk/settings/mcp.json`（工具中立格式，`mcpServers` 物件；`{}` 表示無 MCP）。
+來源：`.codelk/settings/mcp.json`（工具中立格式，`mcpServers` 物件；`{ "mcpServers": {} }` 表示無 MCP）。
 
 | 目標檔 | 寫入位置 | `${VAR}` 處理 |
 |---|---|---|
@@ -419,26 +422,40 @@ pwsh -NoProfile -File .codelk/bin/apply-settings.ps1 [-RefreshRulesOnly]
 | `.gemini/settings.json` | 頂層 `mcpServers`（保留其他欄位） | 原樣保留佔位符；Gemini CLI 執行期自行展開 |
 | `.codex/config.toml` | `# CODELK:MANAGED:START/END` 區塊內 `[mcp_servers.<name>]` | 佔位符轉為 `env_vars = ["VAR"]`（Codex 不展開 `${VAR}`，改由 process env 透傳）；字面值才寫入 `[mcp_servers.<name>.env]` |
 
-- 區塊外若已有同名 `[mcp_servers.<name>]` 表，會警告並略過該 Server（不覆蓋使用者手寫設定）。
-- HTTP Server 以 `url` 輸出（Gemini 另補 `type = "http"`；Codex 以 `url` + `bearer_token_env_var`）。
-- 佔位符在 `secrets.env` 與 process env 都找不到值時，**只印黃色警告並保留佔位符**，不中止、不寫入明文。
+**Server 欄位對應（以實跑結果為準）**：
+
+- `command` 形式的 server：Claude 與 Gemini 的 JSON 都寫成 `"type": "stdio"`（原 `type` 有值則沿用）、`command`、`args`、`env`。Codex 寫 `[mcp_servers.<name>]` 的 `command`、`args`，`env` 中值**恰好是** `${VAR}` 的鍵收進 `env_vars = ["VAR"]`（同名去重），其餘字面值寫進 `[mcp_servers.<name>.env]`。
+  - 注意：`env` 值若只是「包含」佔位符（例如 `Bearer ${TOKEN}`）而非整串 `${VAR}`，會被當成字面值寫入 Codex 的 `.env` 表，**不會**變成 `env_vars`；請讓該值單獨佔一個鍵。
+- `url` 形式的 server：Claude 與 Gemini 的 JSON 都寫成 `"type": "http"`（原 `type` 有值則沿用）、`url`、`headers`。Codex 只寫 `url`，以及 server 層級的 `bearer_token_env_var`（若有）；**`headers` 不會寫入 Codex 的受控區塊**。
+- 缺少 `command` 與 `url` 的 server 會被略過並印警告（`claude: MCP server <name> 缺少 command 或 url，已略過。` 等）。
+- 區塊外若已有同名 `[mcp_servers.<name>]` 表（使用者手寫），會印 `.codex/config.toml 受控區塊外已存在手寫 [mcp_servers.<name>]，已略過此 server。` 並略過該 Server（不覆蓋手寫設定）。
+- 佔位符檢查只掃描 server 的 `env` 與 `headers` 欄位；在 `secrets.env` 與 process env 都找不到值時，**只印黃色警告並保留佔位符**，不中止、不寫入明文。警告在所有結果行之後以 `WARNING: 未定義的變數 $VAR（secrets.env 與行程環境皆無值）；保留佔位符不展開。` 印出（黃字、非 stdout 結果行）。
 - `mcp.json` 無法解析時報錯中止，不覆寫任何工具設定；工具設定 JSON 無法解析時拒絕覆寫該檔。
-- 更新 `render-state.json` 的 `render`：`rendererVersion`（目前 `1.1.0`）、`root`、`inputHash`、`inputs`、`outputs`、`managed`；`managed` 為受控內容雜湊（JSON 的 `mcpServers` 以與 PowerShell 版本無關的 canonical JSON 計算；Codex 為 `# CODELK:MANAGED:START/END` 區塊）。
-- **只比較受控內容**：工具設定檔的 `mcpServers`／Codex 受控區塊與上次相同時回報 `UNCHANGED`，不重寫整個檔案（保留工具執行期寫入的其他欄位與排版）。即使 `mcp.json` 為 `{}`，也會建立含 `"mcpServers": {}` 的設定檔，讓後續驗校有檔可查。
+- 更新 `render-state.json` 的 `render`：`rendererVersion`（目前 `1.1.0`）、`root`、`inputHash`、`inputs`、`outputs`、`managed`；`managed` 為受控內容雜湊（JSON 的 `mcpServers` 以與 PowerShell 版本無關的 canonical JSON 計算；Codex 為 `# CODELK:MANAGED:START/END` 區塊）。Claude 與 Gemini 的 `managed` 雜湊相同時會是同一個值。
+- **只比較受控內容**：工具設定檔的 `mcpServers`／Codex 受控區塊與上次相同時回報 `UNCHANGED`，不重寫整個檔案（保留工具執行期寫入的其他欄位與排版）。即使 `mcp.json` 為 `{ "mcpServers": {} }`，也會建立含 `"mcpServers": {}` 的設定檔（`CREATED`），讓後續驗校有檔可查。
 
 ### 輸出範例
 
+實際格式（MCP 行目標欄寬 22、後接 ` : `；狀態為 `CREATED`／`UPDATED`／`UNCHANGED`）：
+
 ```text
-AGENTS.md   : UPDATED (2 rule file(s))
-MCP .claude/.claude.json        : UPDATED
-MCP .gemini/settings.json       : UPDATED
-MCP .codex/config.toml          : UPDATED
-rulesIndex  : UPDATED (sha256:...)
-render      : UPDATED (sha256:...)
+AGENTS.md   : UPDATED (3 rule file(s))
+MCP .claude/.claude.json   : UPDATED
+MCP .gemini/settings.json  : CREATED
+MCP .codex/config.toml     : UPDATED
+rulesIndex  : UPDATED (sha256:ae6a7acf...)
+render      : UPDATED (sha256:3da06162...)
 Mode        : full
 ```
 
-`-RefreshRulesOnly` 時最後一行為 `Mode        : RefreshRulesOnly (render untouched)`。
+- 剛播種或沒有任何變更時，所有狀態為 `UNCHANGED`，摘要行（`rulesIndex`、`render`）的狀態是**整份 state 是否變更**的聯集：`render` 變了（例如改了 `mcp.json`），`rulesIndex` 那行也會印 `UPDATED`。
+- `-RefreshRulesOnly` 時只印兩行摘要，結尾為：
+
+  ```text
+  AGENTS.md   : UNCHANGED (2 rule file(s))
+  rulesIndex  : UNCHANGED (sha256:...)
+  Mode        : RefreshRulesOnly (render untouched)
+  ```
 
 > 母版倉庫（`role = template`）拒絕執行；請在派生倉庫或 project 中執行。
 

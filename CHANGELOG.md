@@ -16,6 +16,7 @@
 - **`docs/framework/USER-GUIDE.md`、`docs/project/USER-GUIDE.md`**：改寫為線性步驟（指令—預期輸出—驗收），補第一次 `sync-shared` 的 `-Force .codelk/settings/mcp.json` 說明與「確認手上是正常播種專案」的前置檢查。
 - **`templates/framework/.codelk/settings/mcp.json.example`**：改為 `{ "mcpServers": {} }`，避免新播種專案首次渲染出現 `${EXAMPLE_API_KEY}` 缺值警告。
 - **`templates/framework/.codelk/local/secrets.env.example`**：補齊全部鍵名（`CODEX_MODEL`、`OPENAI_MODEL`、`OPENAI_API_KEY`、`GOOGLE_GEMINI_BASE_URL`、`GEMINI_MODEL`、`OLLAMA_BASE_URL`、`ANTHROPIC_API_KEY`），註解改為整行避免被當成值的一部分。
+- **`docs/MANUAL.md` 第 7 節依 `apply-settings.ps1` 實際行為逐項校對**：補上 JSON 工具的 `type` 欄位、Codex 不寫 `headers`、`env_vars` 只認整串 `${VAR}`、警告於結果行之後以黃字印出、MCP 行實際欄寬（22）與 `CREATED` 狀態、`rulesIndex`／`render` 狀態為整份 state 變更聯集、空 `mcpServers` 的寫法；空 `mcp.json` 的描述在 project 手冊與範本同步更正。
 
 ## [0.1.0] - 2026-12-25
 

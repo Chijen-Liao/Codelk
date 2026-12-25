@@ -47,13 +47,13 @@ pwsh -NoProfile -File start-claude.ps1 -p "Reply with exactly OK"
 - **規則**：放 `.codelk/rules/*.md`（**根層級**，不遞迴）。渲染後 `AGENTS.md` 的
   `<!-- CODELK:MANAGED:START -->` 區塊會列出這些規則；Claude Code／Codex／Gemini CLI 經
   `CLAUDE.md`／`AGENTS.md`／`GEMINI.md` 讀取。
-- **MCP**：編輯 `.codelk/settings/mcp.json`（`mcpServers` 物件，`{}` 表示無 MCP）。渲染後寫入：
+- **MCP**：編輯 `.codelk/settings/mcp.json`（`mcpServers` 物件；空物件 `{ "mcpServers": {} }` 或缺少 `mcpServers` 鍵都表示無 MCP）。渲染後寫入：
   - `.claude/.claude.json` 頂層 `mcpServers`
   - `.gemini/settings.json` 頂層 `mcpServers`
   - `.codex/config.toml` 的 `# CODELK:MANAGED:START/END` 區塊（`${VAR}` 轉為 `env_vars = ["VAR"]`；
     字面值才寫入 `.env` 表）
   - `${VAR}` 佔位符原樣保留，缺值只印黃色警告、不中止、不寫明文。
-  - 剛播種的範本 `mcp.json` 是 `{}`（無 MCP）；需要時再把 Server 定義加進去（格式見 framework 的 `docs/USER-GUIDE.md`）。
+  - 剛播種的範本 `mcp.json` 是 `{ "mcpServers": {} }`（無 MCP）；需要時再把 Server 定義加進去（格式見 framework 的 `docs/USER-GUIDE.md`）。
 
 ```powershell
 pwsh -NoProfile -File .codelk/bin/apply-settings.ps1
