@@ -2,7 +2,7 @@
 
 > 建立日期：2026-12-24
 > 定位：**母版（template）** — 一棵目錄樹同時涵蓋三庫（profile：`framework`／`shared`／`project`）所需的全部檔案位置；Git 分開版控，由 `scripts/export-role.ps1` 依 [role.json](role.json) 派生各庫。
-> 本文件＝**目錄地圖**。設計取捨見 [ARCHITECTURE.md](ARCHITECTURE.md)；派生契約見 [docs/derivation.md](docs/derivation.md)；變更歷史見 [CHANGELOG.md](CHANGELOG.md)。
+> 本文件＝**目錄地圖**。設計取捨見 [ARCHITECTURE.md](ARCHITECTURE.md)；派生契約見 [docs/DERIVATION.md](docs/DERIVATION.md)；變更歷史見 [CHANGELOG.md](CHANGELOG.md)。
 > 佈局原則：根目錄採常規專案佈局；`.codelk/` 沿用 Claude Code `.claude/` 目錄慣例。**同名目錄：根目錄＝專案／業務的；`.codelk/`＝給代理（治理／消費）的**。
 
 ## 目錄樹
@@ -45,9 +45,10 @@ Codelk/
 ├── output/                              # project：產出物（.gitkeep）
 ├── reports/                             # project：報告（healthcheck-20261225.md；.gitkeep）
 │
-├── docs/                                # 文件
-│   ├── manual.md                        # 母版專屬：操作手冊（總手冊；派生不帶走）
-│   ├── derivation.md                    # 母版專屬：角色身分證與派生規則（派生不帶走）
+├── docs/                                # 文件（入口文件採全大寫＝人讀）
+│   ├── GETTING-STARTED.md               # 起手路徑（母版專屬；派生不帶走）
+│   ├── MANUAL.md                        # 母版專屬：操作手冊（總手冊；派生不帶走）
+│   ├── DERIVATION.md                    # 母版專屬：角色身分證與派生規則（派生不帶走）
 │   ├── framework/                       # → framework 的 docs/（hoist）
 │   │   └── USER-GUIDE.md                #   framework 倉庫使用者手冊（派生後為 docs/USER-GUIDE.md）
 │   └── project/                         # → project 的 docs/（hoist）
@@ -62,6 +63,7 @@ Codelk/
 │   │   ├── GEMINI.md.example
 │   │   ├── README.md.example            #     framework 的 README（rootMaps 落根）
 │   │   ├── README-shared.md.example     #     shared 的 README（rootMaps 落根）
+│   │   ├── docs/USER-GUIDE.md.example   #     播種時落為專案 docs/USER-GUIDE.md（人讀起手流程）
 │   │   ├── start-claude.ps1.example
 │   │   ├── start-codex.ps1.example
 │   │   ├── start-gemini.ps1.example
@@ -69,9 +71,10 @@ Codelk/
 │   │   ├── .claude/settings.json.example
 │   │   ├── .codex/config.toml.example
 │   │   ├── .gemini/settings.json.example
-│   │   └── .codelk/                     #     .codelk 骨架範本（9 個 .example）
+│   │   └── .codelk/                     #     .codelk 骨架範本（11 個 .example）
 │   │       ├── agents/example-agent.md.example
 │   │       ├── commands/example-command.md.example
+│   │       ├── docs/file-naming.md.example   #  檔案命名與讀者區隔（代理讀）
 │   │       ├── local/{secrets.env,models-cache.json}.example
 │   │       ├── rules/{domain-rules,project-rules}.md.example
 │   │       ├── settings/{mcp.json,models.override.json}.example
@@ -88,7 +91,7 @@ Codelk/
 │   ├── commands/                        # 自訂指令（.gitkeep）
 │   ├── rules/                           # 治理規則（powershell-standards.md；.gitkeep）
 │   ├── roles/                           # ★ 角色規範（shared；1.1 audit-rules；.gitkeep）
-│   ├── docs/                            # 給代理看的治理文件（.gitkeep）
+│   ├── docs/                            # 給代理看的治理文件與規範（小寫；file-naming.md）
 │   ├── scripts/                         # 代理用腳本（lint-ps.ps1；.gitkeep）
 │   ├── settings/                        # 工具中立設定（SSOT）
 │   │   └── mcp.json                     #   MCP 定義（最小合法 JSON {}）
@@ -107,7 +110,8 @@ Codelk/
     └── settings.json                    #   MCP 設定（最小合法 JSON {}）
 ```
 
-> 派生時 hoist：`templates/framework/**`、`docs/framework/**`、`templates/project/**`、`docs/project/**` 各自剝離中間資料夾回到目標的 `templates/`／`docs/`；`rootMaps` 落根見 [docs/derivation.md](docs/derivation.md)。
+> 派生時 hoist：`templates/framework/**`、`docs/framework/**`、`templates/project/**`、`docs/project/**` 各自剝離中間資料夾回到目標的 `templates/`／`docs/`；`rootMaps` 落根見 [docs/DERIVATION.md](docs/DERIVATION.md)。
+> 排列原則：**入口文件以名稱大小寫區分讀者**——全大寫＝人（`README.md`、`GETTING-STARTED.md`、`MANUAL.md`、`DERIVATION.md`、`ARCHITECTURE.md`、`STRUCTURE.md`、`USER-GUIDE.md`）；全小寫 kebab-case＝代理（`.codelk/rules/*.md`、`.codelk/docs/*.md`）；工具強制的 `AGENTS.md`、`CLAUDE.md`、`GEMINI.md`、`SKILL.md` 維持全大寫。真正的區隔仍是目錄：`docs/`（人）對 `.codelk/docs/`（代理）。詳見 `.codelk/docs/file-naming.md`。
 > `data/raw/`、`data/processed/`、`output/` 的 `.gitkeep` 由 `.gitignore` 反向規則保留入庫。
 
 ## 角色歸屬速查
@@ -122,7 +126,7 @@ Codelk/
 | `.codelk/{rules,roles,skills}/**`、`.codelk/settings/mcp.json`、`CLAUDE.md` | shared（project 亦可用同名目錄） |
 | `src/`、`tests/`、`scripts/`、`config/`、`assets/`、`docs/project/`（含 `USER-GUIDE.md`）、`plans/`、`data/`、`output/`、`reports/`、`templates/project/`、`.codelk/**`、`.claude/`、`.codex/`、`.gemini/`、`start-*.ps1`、`AGENTS.md`、`GEMINI.md` | project |
 | `scripts/export-role.ps1` | 僅母版（三 profile 均 excludes） |
-| `docs/derivation.md`、`docs/manual.md` | 僅母版（不屬 docs/framework 或 docs/project，派生天然不帶走） |
+| `docs/DERIVATION.md`、`docs/MANUAL.md`、`docs/GETTING-STARTED.md` | 僅母版（不屬 docs/framework 或 docs/project，派生天然不帶走） |
 | `STRUCTURE.md`、`ARCHITECTURE.md`、`README.md` | project（framework／shared 另有 rootMaps 落根版本） |
 
 > 權威定義以 [role.json](role.json) 為準；上表為速查，衝突時以 role.json 為準。

@@ -1,4 +1,4 @@
-# docs/derivation.md — 角色身分證與派生規則
+# docs/DERIVATION.md — 角色身分證與派生規則
 
 > 母版專屬文件（位於 `docs/` 根層，不屬 `docs/framework/` 或 `docs/project/`，派生時不隨任何 profile 帶走）。
 > 機器可讀的 profile 定義以 [role.json](../role.json) 為唯一真實來源；本文件只說明規則，不重複貼 JSON。
@@ -25,6 +25,10 @@
    - shared：`templates/framework/.gitignore` → `.gitignore`；`templates/framework/README-shared.md.example` → `README.md`
    - project：無（已 owns `.gitignore`、`README.md`）
 7. **派生後驗證**：遍歷 `owns` 範圍確認無 `excludes` 命中；確認 `role.json` 無 `profiles` 與 `rootMaps` 鍵；確認 `scripts/export-role.ps1` 不在派生庫中。
+
+## 派生 project 與播種的區別
+
+`-Role project` 只供母版維護者驗證／測試派生邊界，**不是開新業務專案的方法**：母版根層的 `.claude/`、`.codex/`、`.gemini/` 不入版控，派生結果沒有三工具初始殼、`.codelk/manifest.json` 與 `.codelk/local/`，不能接收同步；開新專案請用 framework 的 `seed-project.ps1`。完整對照見 [docs/MANUAL.md](MANUAL.md) 第 4 節與 [docs/GETTING-STARTED.md](GETTING-STARTED.md)。
 
 ## 規格決策（export-role.ps1 實作契約）
 

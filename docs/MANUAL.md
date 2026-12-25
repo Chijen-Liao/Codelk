@@ -1,8 +1,9 @@
 # Codelk 操作手冊（母版總手冊）
 
-> 定位：**母版維護者與首次接觸 Codelk 體系的人的完整操作手冊**。位於 `docs/` 根層，比照 [docs/derivation.md](derivation.md) 屬於母版專屬文件，執行 `scripts/export-role.ps1` 派生時**不會**隨任何 profile 帶走。
+> 定位：**母版維護者與首次接觸 Codelk 體系的人的完整操作手冊**。位於 `docs/` 根層，比照 [docs/DERIVATION.md](DERIVATION.md) 屬於母版專屬文件，執行 `scripts/export-role.ps1` 派生時**不會**隨任何 profile 帶走。
+> 第一次使用請先看 [docs/GETTING-STARTED.md](GETTING-STARTED.md) 的線性起手路徑；本手冊是查詢用的完整參考。
 > 派生倉庫各自的使用手冊：framework 倉庫的 `docs/USER-GUIDE.md`（來源：[docs/framework/USER-GUIDE.md](framework/USER-GUIDE.md)）、project 倉庫的 `docs/USER-GUIDE.md`（來源：[docs/project/USER-GUIDE.md](project/USER-GUIDE.md)）。
-> 設計取捨見 [ARCHITECTURE.md](../ARCHITECTURE.md)、目錄地圖見 [STRUCTURE.md](../STRUCTURE.md)、派生契約見 [docs/derivation.md](derivation.md)。
+> 設計取捨見 [ARCHITECTURE.md](../ARCHITECTURE.md)、目錄地圖見 [STRUCTURE.md](../STRUCTURE.md)、派生契約見 [docs/DERIVATION.md](DERIVATION.md)。
 
 ---
 
@@ -26,6 +27,8 @@
 
 ## 1. 快速開始（5 分鐘）
 
+> 這一節是主線摘要；逐步的預期輸出、驗收與常見卡點見 [docs/GETTING-STARTED.md](GETTING-STARTED.md)。
+
 ### 前置需求
 
 | 項目 | 需求 | 說明 |
@@ -37,17 +40,21 @@
 | Gemini CLI | CLI 在 PATH 中 | 隔離啟動器 `start-gemini.ps1` |
 | VS Code | `code` 指令或 `Code.exe` 在 PATH 中 | 隔離啟動器 `start-vs-code.ps1` |
 
-### 步驟 1：派生三個 profile
+### 步驟 1：派生 framework（必要）與 shared（可選）
 
-在母版根目錄執行；結果預設輸出到 `dist/<role>/`（`dist/` 已被 `.gitignore` 忽略）：
+母版只允許執行 `export-role.ps1`；結果預設輸出到 `dist/<role>/`（`dist/` 已被 `.gitignore` 忽略）：
 
 ```powershell
 pwsh -NoProfile -File scripts/export-role.ps1 -Role framework
 pwsh -NoProfile -File scripts/export-role.ps1 -Role shared
-pwsh -NoProfile -File scripts/export-role.ps1 -Role project
 ```
 
 每個角色成功時結尾會印出 `Audit     : PASS`。重建既有輸出需加 `-Force`（會先清空目標目錄）。
+
+> **`-Role project` 不是開新專案的方法**：它從母版裁切快照，沒有 `.codelk/manifest.json` 與
+> `.codelk/local/`（母版 `.claude/.codex/.gemini` 不入版控，派生結果也不含三工具殼），不能同步。
+> 該 profile 僅供母版維護者驗證／測試；開新業務專案請用步驟 2 的 `seed-project.ps1`。
+> 完整對照見第 4 節「派生 project vs 播種」。
 
 ### 步驟 2：由 framework 播種一個業務專案
 
@@ -65,11 +72,12 @@ pwsh -NoProfile -File dist/framework/scripts/seed-project.ps1 -TargetDir E:\MyPr
 ANTHROPIC_BASE_URL=https://<你的閘道>
 ANTHROPIC_AUTH_TOKEN=<你的金鑰>
 ANTHROPIC_MODEL=<模型名稱>
+OPENAI_BASE_URL=https://<你的閘道>/v1
+CODELK_API_KEY=<你的金鑰>
+CODEX_MODEL=<模型名稱>
 GOOGLE_GEMINI_BASE_URL=https://<你的閘道>
 GEMINI_API_KEY=<你的金鑰>
 GEMINI_MODEL=<模型名稱>
-OPENAI_BASE_URL=https://<你的閘道>/v1
-CODELK_API_KEY=<你的金鑰>
 ```
 
 完整鍵名與用途見 [第 5 節](#5-準備金鑰secretsenv)。
@@ -79,6 +87,7 @@ CODELK_API_KEY=<你的金鑰>
 在專案根目錄執行：
 
 ```powershell
+pwsh -NoProfile -File .codelk/bin/apply-settings.ps1
 pwsh -NoProfile -File start-claude.ps1
 pwsh -NoProfile -File start-codex.ps1
 pwsh -NoProfile -File start-gemini.ps1
@@ -129,7 +138,9 @@ pwsh -NoProfile -File <framework>\scripts\sync-shared.ps1 -ProjectDir <project> 
 |---|---|---|
 | `framework` | 純基礎設施、不含治理內容 | `scripts/*.ps1`、`.codelk/bin/*.ps1`、`templates/**`、`docs/USER-GUIDE.md` |
 | `shared` | 跨專案共用治理資產 | `.codelk/rules/**`、`.codelk/roles/**`、`.codelk/skills/**`、`.codelk/settings/mcp.json`、`CLAUDE.md` |
-| `project` | 完整業務專案 | 業務目錄骨架、`start-*.ps1`、三工具運行殼、`.codelk/**` SSOT、`docs/USER-GUIDE.md` |
+| `project` | 完整業務專案（母版快照裁切；僅維護者測試用） | 業務目錄骨架、`start-*.ps1`、`.codelk/**` SSOT、`docs/USER-GUIDE.md`；**沒有** `.codelk/manifest.json`、`.codelk/local/` 與 `.claude/.codex/.gemini` 初始殼（見第 4 節） |
+
+> 開新業務專案請用 framework 的 `seed-project.ps1`（第 4 節），不要用 `export-role.ps1 -Role project`。
 
 ### `.codelk/`：專案單一真實來源（SSOT）
 
@@ -194,7 +205,7 @@ pwsh -NoProfile -File scripts/export-role.ps1 -Role <framework|shared|project> [
 | `-OutDir` | 否 | 輸出目錄；預設 `<母版>\dist\<role>`；相對路徑以母版根為基準 |
 | `-Force` | 否 | 目標目錄存在且非空時，先清空再重建；未指定則報錯中止 |
 
-### 派生規則（完整契約見 [docs/derivation.md](derivation.md)）
+### 派生規則（完整契約見 [docs/DERIVATION.md](DERIVATION.md)）
 
 1. **excludes 優先於 owns**：先剔除黑名單再套白名單；目錄級規則包含底下全部檔案（含 `.gitkeep`）。
 2. **Hoist**：`templates/<role>/**` → `templates/**`、`docs/<role>/**` → `docs/**`。
@@ -203,9 +214,20 @@ pwsh -NoProfile -File scripts/export-role.ps1 -Role <framework|shared|project> [
 5. **不執行 `git init`**：版控初始化由人工或外部流程負責。
 6. **Self-Audit（派生後驗證）**：確認無 `export-role.ps1`、`role.json` 無 `profiles`／`rootMaps`、無派生檔案命中 excludes；通過才印 `Audit     : PASS`。
 
+### `-Role project` 的定位
+
+`-Role project` 只供母版維護者驗證／測試派生邊界，**不是開新業務專案的方法**：
+
+- 母版根層的 `.claude/`、`.codex/`、`.gemini/` 被 `.gitignore` 根錨定忽略，不在版本控制的檔案清單中，派生時不會被帶走，因此結果**沒有三工具初始殼**。
+- 產出沒有 `.codelk/manifest.json` 與 `.codelk/local/`（含 `secrets.env` 範本），`apply-settings.ps1` 尚未渲染過（`AGENTS.md` 受控區塊仍是占位註解）。
+- 沒有 manifest，`sync-framework.ps1`／`sync-shared.ps1` 會報 `找不到目標 .codelk/manifest.json` 並中止。
+- 反而會帶出母版自身的維護文件（`ARCHITECTURE.md`、`STRUCTURE.md`、`CHANGELOG.md`、`plans/`、`reports/`）與 `.codelk/scripts/lint-ps.ps1`。
+
+開新業務專案請用第 4 節的 `seed-project.ps1`；兩者對照表見第 4 節「派生 project vs 播種」。
+
 ### 哪些東西不會被帶走
 
-- `docs/derivation.md`、`docs/manual.md`（位於 `docs/` 根層，不屬任何角色 owns）。
+- `docs/DERIVATION.md`、`docs/MANUAL.md`、`docs/GETTING-STARTED.md`（位於 `docs/` 根層，不屬任何角色 owns）。
 - `scripts/export-role.ps1`、`dist/`、`plans/`、`reports/`（project 除外：`plans/`、`reports/` 屬 project）。
 - 母版自身 `AGENTS.md`／`CLAUDE.md`／`GEMINI.md`／`STRUCTURE.md`／`ARCHITECTURE.md`／`README.md` 只在 project profile 帶走（framework／shared 有自己的 rootMaps README）。
 
@@ -242,7 +264,7 @@ pwsh -NoProfile -File <framework>\scripts\seed-project.ps1 -TargetDir <path> [-F
 
 1. 驗證上游 `role = framework`、讀取 `VERSION` 作為基準版本。
 2. 建立標準骨架目錄（`src`、`tests`、`scripts`、`config`、`assets`、`docs`、`plans`、`data/raw`、`data/processed`、`output`、`reports`、`templates` 與 `.codelk/*`）並在各目錄放 `.gitkeep`。
-3. 鏡像 framework `templates/`：剝除 `.example` 後落至專案（`.claude/settings.json`、`.codex/config.toml`、`.gemini/settings.json`、`AGENTS.md`、`CLAUDE.md`、`GEMINI.md`、`.codelk/rules/*.md`、`.codelk/settings/mcp.json`、`.codelk/local/secrets.env`、`.codelk/local/models-cache.json`、`.codelk/skills/...`、`.codelk/agents/...`、`.codelk/commands/...`）；排除 framework 專屬的 `README.md.example`、`README-shared.md.example`、`.gitignore`、`gitignore.project.example`。
+3. 鏡像 framework `templates/`：剝除 `.example` 後落至專案（`.claude/settings.json`、`.codex/config.toml`、`.gemini/settings.json`、`AGENTS.md`、`CLAUDE.md`、`GEMINI.md`、`docs/USER-GUIDE.md`、`.codelk/docs/file-naming.md`、`.codelk/rules/*.md`、`.codelk/settings/mcp.json`、`.codelk/local/secrets.env`、`.codelk/local/models-cache.json`、`.codelk/skills/...`、`.codelk/agents/...`、`.codelk/commands/...`）；排除 framework 專屬的 `README.md.example`、`README-shared.md.example`、`.gitignore`、`gitignore.project.example`。
 4. 以 `templates/gitignore.project.example` 生成專案根 `.gitignore`（根錨定忽略 `/.codelk/local/`、`/.claude/`、`/.codex/`、`/.gemini/`、`dist/`），並複製 framework 根 `.gitattributes`。
 5. 複製實體機制檔：`templates/start-*.ps1.example` → 專案根 `start-*.ps1`；framework `.codelk/bin/*.ps1` → 專案 `.codelk/bin/`。
 6. 生成單一角色的 `role.json`（`"role": "project"`）。
@@ -260,7 +282,23 @@ Manifest   : .codelk/manifest.json (tx-20261225-ab12)
 Render     : OK
 ```
 
-> 播種後的專案是**獨立目录**，可自行 `git init`。之後 framework／shared 更新時，由 framework 倉庫的同步器推送（見第 8 節）。
+> 播種後的專案是**獨立目錄**，可自行 `git init`。之後 framework／shared 更新時，由 framework 倉庫的同步器推送（見第 8 節）。
+
+### 派生 project vs 播種
+
+兩個產出的 `role.json` 都是 `role = project`，但只有播種的那一份是可直接執行、可持續同步的業務專案：
+
+| 項目 | 派生 `export-role.ps1 -Role project` | 播種 `seed-project.ps1 -TargetDir <path>` |
+|---|---|---|
+| 上游 | 母版（快照裁切） | framework 倉庫（`role = framework`） |
+| `role.json` 的 `name` | `Codelk` | `Codelk-Project` |
+| `.codelk/manifest.json` | 沒有 | 有（framework 區塊 7 個受管檔 SHA-256） |
+| `.codelk/local/`（含 `secrets.env` 範本） | 沒有 | 有 |
+| `.claude/`／`.codex/`／`.gemini/` 初始殼 | 沒有 | 有 |
+| `AGENTS.md` 受控區塊 | 未渲染的占位註解 | 已首次渲染 |
+| 能否 `sync-framework`／`sync-shared` | 不能（無 manifest 即中止） | 能 |
+| 帶出的母版維護文件 | `ARCHITECTURE.md`、`STRUCTURE.md`、`CHANGELOG.md`、`plans/`、`reports/` 等 | 沒有 |
+| 定位 | 母版維護者驗證／測試用布局 | **唯一**開新專案的方式 |
 
 ---
 
@@ -598,7 +636,9 @@ pwsh -NoProfile -File <framework>\scripts\optional\install-global.ps1 -Uninstall
 
 | 訊息／現象 | 原因 | 處理 |
 |---|---|---|
-| `母版倉庫（role = template）不執行...` | 在母版根目錄執行了啟動器／`apply-settings`／`sync-models`／`seed-project` | 改在派生倉庫（`dist/<role>`）或 project 中執行；母版只跑 `export-role.ps1` |
+| `母版倉庫（role = template）不執行...` | 在母版根目錄執行了啟動器／`apply-settings`／`sync-models`／`seed-project` | 改在派生倉庫（`dist/<role>`）或 project 中執行；母版只跑 `export-role.ps1`（見 [GETTING-STARTED.md](GETTING-STARTED.md)） |
+| 第一次 `sync-shared` 報 `CONFLICT .codelk/settings/mcp.json [Untracked Collision]` 並中止 | `seed-project` 寫入的 `.codelk/settings/mcp.json` 未被 `manifest.shared.hashes` 追蹤，而 shared 也有同名檔 | 確認要採用 shared 版本時加 `-Force .codelk/settings/mcp.json` 再跑一次（磁碟未被改動） |
+| 直接派生 project 後執行 `apply-settings`／`start-*` 失敗或無 `secrets.env` | 用了 `export-role.ps1 -Role project` 而不是 `seed-project.ps1` | 改用 framework 的 `seed-project.ps1` 建立專案（見第 4 節「派生 project vs 播種」） |
 | `取得鎖逾時：目前由 <op>（pid N）持有` | 另一支腳本仍在執行，或鎖檔持有 PID 存活 | 等它結束；若確定卡住，確認該 PID 後結束它（陳舊鎖會自動回收） |
 | `專案仍有活躍會話：<tool> (pid N)；請先結束後再執行。` | 某個工具仍在執行（`render-state.json` 的 `activeSessions` 有存活 PID） | 關閉該工具；若行程已不存在，重跑任何腳本會自動清除陳舊會話 |
 | `渲染產物已變更（...），但尚有活躍會話` | 改了規則或 `mcp.json`，但舊會話還在 | 先結束既有會話，再啟動；或關閉後手動跑 `apply-settings.ps1` |
@@ -673,5 +713,5 @@ pwsh -NoProfile -File <framework>\scripts\optional\install-global.ps1 -Uninstall
   ```
 
   兩者都應回傳 `Scanned N file(s), 0 issue(s).`、退出碼 0。規範見 `.codelk/rules/powershell-standards.md`。
-- 派生契約與決策：`docs/derivation.md`；版本號定義：`VERSION`（母版／framework／shared 共用）。
+- 派生契約與決策：`docs/DERIVATION.md`；版本號定義：`VERSION`（母版／framework／shared 共用）。
 - 目前母版版本：`0.1.0`；三個 profile 的 `role.json` 經 `export-role.ps1` 坍縮為單一角色。

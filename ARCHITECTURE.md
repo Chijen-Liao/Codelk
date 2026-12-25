@@ -1,7 +1,7 @@
 # ARCHITECTURE.md — 架構決策與取捨（ADR）
 
 > 建立日期：2026-12-24
-> 本文件說明「為什麼這樣設計」。目錄地圖看 [STRUCTURE.md](STRUCTURE.md)；派生契約看 [docs/derivation.md](docs/derivation.md)；變更歷史看 [CHANGELOG.md](CHANGELOG.md)。
+> 本文件說明「為什麼這樣設計」。目錄地圖看 [STRUCTURE.md](STRUCTURE.md)；派生契約看 [docs/DERIVATION.md](docs/DERIVATION.md)；變更歷史看 [CHANGELOG.md](CHANGELOG.md)。
 
 ---
 
@@ -151,7 +151,7 @@ v9 以 `.codelk/eco/` 與 `.codelk/project/` 兩個獨立子資料夾區分「�
 - **同名目錄分類**：根目錄 ＝ 專案／業務的；`.codelk/` ＝ 給代理（治理／消費）的。
 - **`.codelk/` 沿用 `.claude/` 目錄慣例**（`agents/`、`skills/`、`commands/`、`rules/` 等）作為專案 SSOT。
 - **三 profile 為功能語意命名**：`framework`（基礎設施）／`shared`（跨專案共用資產）／`project`（完整業務專案）；不沿用 v9 的專有名詞（對照見第二節「v9 術語對照」）。
-- **`docs/derivation.md` 放 `docs/` 根層**：不屬 `docs/framework/` 或 `docs/project/`，故派生時天然不隨任何 profile 帶走（僅母版可見），無須在 excludes 另寫黑名單。
+- **`docs/DERIVATION.md` 放 `docs/` 根層**：不屬 `docs/framework/` 或 `docs/project/`，故派生時天然不隨任何 profile 帶走（僅母版可見），無須在 excludes 另寫黑名單。
 
 ---
 
@@ -182,7 +182,7 @@ v9 以 `.codelk/eco/` 與 `.codelk/project/` 兩個獨立子資料夾區分「�
 | 文件 | 職責 |
 |---|---|
 | [STRUCTURE.md](STRUCTURE.md) | 目錄地圖、角色歸屬速查 |
-| [docs/derivation.md](docs/derivation.md) | 角色身分證與派生規則（Extraction & Hoisting） |
+| [docs/DERIVATION.md](docs/DERIVATION.md) | 角色身分證與派生規則（Extraction & Hoisting） |
 | [role.json](role.json) | 機器可讀的 profile 定義（單一真實來源） |
 | [CHANGELOG.md](CHANGELOG.md) | 變更歷史（倒序，最新置頂） |
 | [AGENTS.md](AGENTS.md) | 給 AI 的規則入口（受控區塊由 `apply-settings.ps1` 生成） |

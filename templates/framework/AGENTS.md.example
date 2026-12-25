@@ -4,6 +4,7 @@
 
 **規則索引**
 - 修改任何 `.ps1` / `.ps1.example` 時，必讀並遵守 `.codelk/rules/powershell-standards.md`：執行或測試腳本禁用 `-ExecutionPolicy Bypass`（統一 `pwsh -NoProfile -File` 與 `powershell.exe -NoProfile -File`）；交付前必須執行 `.codelk/scripts/lint-ps.ps1` 驗證退出碼為 0。
+- 新增或改名文件前，必讀 `.codelk/docs/file-naming.md`：全大寫＝人讀（`README.md`、`MANUAL.md`、`USER-GUIDE.md`）；全小寫 kebab-case＝代理讀（`.codelk/rules/*.md`、`.codelk/docs/*.md`）；`AGENTS.md`／`CLAUDE.md`／`GEMINI.md`／`SKILL.md` 為工具例外，維持全大寫。
 
 <!-- CODELK:MANAGED:START -->
 <!-- 由 apply-settings.ps1 生成受控規則索引 -->

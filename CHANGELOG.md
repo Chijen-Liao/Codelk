@@ -5,6 +5,18 @@
 
 ## [Unreleased]
 
+### Added
+- **起手路徑 `docs/GETTING-STARTED.md`**：給第一次從 GitHub 取得母版的人，線性走完「派生 framework（可選 shared）→ `seed-project.ps1` 播種 → 填金鑰 → 渲染並啟動 → 收尾」；含預期輸出、驗收與常見卡點，並附「派生 project vs 播種」對照表。`README.md` 新增「你是誰？」分流表。
+- **檔案命名與讀者區隔規範**：新增 `.codelk/docs/file-naming.md`（並以 `templates/framework/.codelk/docs/file-naming.md.example` 隨 `seed-project` 帶入專案；`AGENTS.md` 與 `AGENTS.md.example` 規則索引引用）。入口文件全大寫＝人讀（`README.md`、`GETTING-STARTED.md`、`MANUAL.md`、`DERIVATION.md`、`USER-GUIDE.md`）；全小寫 kebab-case＝代理讀（`.codelk/rules/*.md`、`.codelk/docs/*.md`）；`AGENTS.md`／`CLAUDE.md`／`GEMINI.md`／`SKILL.md` 為工具例外。
+- **專案內建使用者手冊範本**：`templates/framework/docs/USER-GUIDE.md.example`，`seed-project.ps1` 播種時落為專案 `docs/USER-GUIDE.md`。
+
+### Changed
+- **母版人讀文件改名**：`docs/manual.md` → `docs/MANUAL.md`、`docs/derivation.md` → `docs/DERIVATION.md`，全部現行引用同步更新（歷史 CHANGELOG 條目保留原檔名）。
+- **`docs/MANUAL.md` 快速開始主線**：改為派生 framework（必要）與 shared（可選）→ `seed-project.ps1` 播種，不再要求派生 project；新增「`-Role project` 的定位」與「派生 project vs 播種」對照表，更正 project profile 內容描述（不含 `.claude/.codex/.gemini` 初始殼、`.codelk/manifest.json`、`.codelk/local/`）；疑難排解補首次 `sync-shared` 的 `Untracked Collision` 與誤用 `-Role project` 兩列。
+- **`docs/framework/USER-GUIDE.md`、`docs/project/USER-GUIDE.md`**：改寫為線性步驟（指令—預期輸出—驗收），補第一次 `sync-shared` 的 `-Force .codelk/settings/mcp.json` 說明與「確認手上是正常播種專案」的前置檢查。
+- **`templates/framework/.codelk/settings/mcp.json.example`**：改為 `{ "mcpServers": {} }`，避免新播種專案首次渲染出現 `${EXAMPLE_API_KEY}` 缺值警告。
+- **`templates/framework/.codelk/local/secrets.env.example`**：補齊全部鍵名（`CODEX_MODEL`、`OPENAI_MODEL`、`OPENAI_API_KEY`、`GOOGLE_GEMINI_BASE_URL`、`GEMINI_MODEL`、`OLLAMA_BASE_URL`、`ANTHROPIC_API_KEY`），註解改為整行避免被當成值的一部分。
+
 ## [0.1.0] - 2026-12-25
 
 首個正式版本：Codelk 母版（template）完整體系 — 依 `role.json` 派生 `framework`／`shared`／`project` 三庫，並提供專案隔離啟動、設定渲染、雙通道同步、遷移與全域設定工具。
