@@ -3,6 +3,7 @@
 > 這份文件屬於 **framework 倉庫**（Codelk-VS）：純機制、不含治理內容。它負責初始化業務專案、維持框架檔同步、承接舊版遷移，並提供可選的全域設定工具。
 > 若你拿到的是母版而不是 framework 倉庫，請先看母版的 `docs/GETTING-STARTED.md`。完整體系說明見母版 `docs/MANUAL.md`（母版專屬，不隨派生帶走）。
 > 本文件在派生時由 `docs/framework/USER-GUIDE.md` hoist 為 framework 倉庫根層的 `docs/USER-GUIDE.md`。
+> 每個步驟都照「目的 → 指令 → 預期輸出 → 驗收 → 常見卡點」排列，可從上往下依序執行。
 
 ## 這個倉庫有什麼
 
@@ -27,8 +28,13 @@
 - Windows PowerShell 5.1+ 或 PowerShell 7+；執行腳本統一用 `pwsh -NoProfile -File <path>` 或 `powershell.exe -NoProfile -File <path>`（**不要**加 `-ExecutionPolicy Bypass`）。
 - Git。
 - 在 PATH 中：`claude`、`codex`、`gemini`、`code`（或 `Code.exe`）。
+- 若要用 `sync-shared.ps1`，另需一份 shared 倉庫（可由母版 `export-role.ps1 -Role shared` 派生）。
 
-## 步驟 1：播種新專案
+---
+
+## 步驟 1：播種新的業務專案
+
+**目的**：產生一個帶 `manifest.json`、`.codelk/local/`、三工具初始殼與首次渲染的乾淨專案。
 
 ```powershell
 pwsh -NoProfile -File scripts/seed-project.ps1 -TargetDir E:\MyProject
@@ -41,80 +47,228 @@ Target     : E:\MyProject
 Framework  : E:\Codelk\dist\framework (v0.1.0)
 Templates  : 21
 Managed    : 7 file(s)
-Manifest   : .codelk/manifest.json (tx-...)
+Manifest   : .codelk/manifest.json (tx-20261225-ab12)
 Render     : OK
 ```
 
-- `-FrameworkDir` 預設為本腳本 `scripts/` 的上一層（本 framework 倉庫根）。
-- 目標目錄已存在且非空時會拒絕；確定清空重建請加 `-Force`。
-- 播種完成後專案內已有 `start-*.ps1`、`.codelk/bin/*`、`role.json`、`.codelk/manifest.json`、`.gitignore`、`docs/USER-GUIDE.md`、`.codelk/docs/file-naming.md`，以及三工具初始設定與 `.codelk/local/secrets.env` 範本。
-- 接著在 `<專案>/.codelk/local/secrets.env` 填入金鑰（格式 `KEY=VALUE`、UTF-8 無 BOM、值不加引號）。常用鍵名：`ANTHROPIC_BASE_URL`、`ANTHROPIC_AUTH_TOKEN`、`ANTHROPIC_MODEL`、`OPENAI_BASE_URL`、`OPENAI_API_KEY`／`CODELK_API_KEY`、`CODEX_MODEL`／`OPENAI_MODEL`、`GOOGLE_GEMINI_BASE_URL`、`GEMINI_API_KEY`、`GEMINI_MODEL`、`OLLAMA_BASE_URL`。完整鍵名見母版 `docs/MANUAL.md` 第 5 節。
+**驗收**：最後一行是 `Render     : OK`；`E:\MyProject` 內有 `start-*.ps1`、`.codelk/bin/`、`.codelk/manifest.json`、`role.json`（`"role": "project"`）、`.codelk/local/secrets.env`、`docs/USER-GUIDE.md` 與 `.codelk/docs/file-naming.md`。
 
-## 步驟 2：同步到既有專案（日常）
+**常見卡點**：
+- 目標目錄已存在且非空 → 中止；確定清空重建請加 `-Force`。
+- `-FrameworkDir` 不必填（預設為本腳本 `scripts/` 的上一層）；只有 framework 放在別處時才指定。
+- 播種後請依專案內的 `docs/USER-GUIDE.md` 填金鑰並首次啟動。
 
-兩支同步器都從本 framework 倉庫執行，目標必須是 `role = project` 的專案（`sync-framework` 亦接受 `shared`）。共同行為：取目標 `.codelk/local/.sync.lock`、拒絕存活 `activeSessions`、無變更回報 `Mode      : UP-TO-DATE`、全量衝突預檢不通過即中止且磁碟不動、備份到 `.codelk/local/backup/<txId>/`（保留 5 次）、原子替換檔與 manifest。
+**接著**（在專案內，由專案使用者執行）：編輯 `E:\MyProject\.codelk\local\secrets.env`，填入會用到的工具那一組鍵（常見：`ANTHROPIC_BASE_URL`、`ANTHROPIC_AUTH_TOKEN`、`ANTHROPIC_MODEL`、`OPENAI_BASE_URL`、`CODELK_API_KEY`、`CODEX_MODEL`、`GOOGLE_GEMINI_BASE_URL`、`GEMINI_API_KEY`、`GEMINI_MODEL`）；格式 `KEY=VALUE`、UTF-8 無 BOM、值不加引號、`#` 只能整行註解。完整鍵名見母版 `docs/MANUAL.md` 第 5 節。
 
-### 通道 1：sync-framework
+---
+
+## 步驟 2：同步框架檔到既有專案（通道 1）
+
+**目的**：把本倉庫的 `start-*.ps1` 與 `.codelk/bin/*.ps1` 推送到專案。
 
 ```powershell
 pwsh -NoProfile -File scripts/sync-framework.ps1 -ProjectDir E:\MyProject
 ```
 
-- 受管檔：`start-*.ps1`（來自 `templates/start-*.ps1.example`）與 `.codelk/bin/*.ps1`。
-- 衝突種類：`Local Modified`、`Untracked Collision`、`Local Deleted`、`Upstream Removed + Local Modified`。
-- 精準覆寫：`-Force start-codex.ps1,.codelk/bin/apply-settings.ps1`；全部覆寫：`-ForceAll`。
+**受管檔**：`start-*.ps1`（來源 `templates/start-*.ps1.example`）與 `.codelk/bin/*.ps1`。`templates/` 其他範本不經此通道推送。
 
-### 通道 2：sync-shared
+**預期輸出（有變更）**：
+
+```text
+Mode      : SYNCED
+Framework : E:\Codelk\dist\framework (v0.1.0)
+Project   : E:\MyProject
+TxId      : tx-20261225-xxxx
+Written   : 1, Deleted : 0, BackedUp : 1
+Managed   : 7 file(s)
+```
+
+**預期輸出（無變更）**：
+
+```text
+Mode      : UP-TO-DATE
+Framework : E:\Codelk\dist\framework (v0.1.0)
+Project   : E:\MyProject
+Managed   : 7 file(s), no changes
+```
+
+**驗收**：`Mode      : SYNCED` 或 `Mode      : UP-TO-DATE`；退出碼 0。
+
+**衝突（中止時印出清單，磁碟不動）**：
+
+```text
+CONFLICT  start-codex.ps1 [Local Modified] 磁碟現況 Hash 與 manifest 紀錄不符
+ERROR: 同步中止：1 項衝突未覆寫（可用 -Force <relPath> 或 -ForceAll）。磁碟未變更。
+```
+
+| 衝突種類 | 意思 |
+|---|---|
+| `Local Modified` | 磁碟現況 Hash ≠ manifest 紀錄 |
+| `Untracked Collision` | 上游新增檔案，但本地已存在未被 manifest 追蹤的同名檔 |
+| `Local Deleted` | 受管檔在本地已刪除，但上游仍有 |
+| `Upstream Removed + Local Modified` | 上游已移除，但本地檔案曾被修改 |
+
+**處理**：想保留本地修改就自行合併後再同步；要採用上游就 `-Force start-codex.ps1`（可多個，逗號分隔）或 `-ForceAll`。被覆寫的衝突在清單中標為 `OVERRIDE`，輸出多一行 `Overridden: N conflict(s)`。
+
+**卡點**：
+- `找不到目標 .codelk/manifest.json；請先執行 seed-project.ps1 初始化專案。` → 目標不是 seed 出來的專案（或可能是母版 `-Role project` 的快照）。
+- `上游必須是 framework 倉庫（role = framework）` → `-FrameworkDir` 指到了母版或他庫。
+- `專案仍有活躍會話：<tool> (pid N)；請先結束後再執行。` → 先關閉正在跑的工具。
+- `目標必須是 project（或 shared）倉庫` → `-ProjectDir` 指錯。
+
+---
+
+## 步驟 3：同步共用資產到專案（通道 2，需要 shared 倉庫）
+
+**目的**：把 shared 的規則、角色、技能與 `mcp.json` 推送到專案，並自動重建渲染。
 
 ```powershell
 pwsh -NoProfile -File scripts/sync-shared.ps1 -ProjectDir E:\MyProject -SharedDir E:\Codelk-Shared
 ```
 
-- 受管範圍：`.codelk/rules/**`、`.codelk/roles/**`、`.codelk/skills/**`、`.codelk/settings/mcp.json`（排除 `.gitkeep`）；不掃描專案自有檔。
-- `-SourceName` 可指定寫入 `manifest.shared.name` 的名稱。
-- `SYNCED` 後會自動呼叫 `.codelk/bin/apply-settings.ps1` 刷新渲染（輸出多一行 `Render    : OK`）。
-- **第一次**對播種出的專案執行會報 `CONFLICT .codelk/settings/mcp.json [Untracked Collision]` 並中止（磁碟未動）：該檔由 seed 寫入但未記在 manifest。確認採用 shared 版本時加 `-Force .codelk/settings/mcp.json` 再跑一次。
+**受管範圍（檔案級白名單）**：`.codelk/rules/**`、`.codelk/roles/**`、`.codelk/skills/**`、`.codelk/settings/mcp.json`（自動排除 `.gitkeep`）。只比對「上游清單 ∪ `manifest.shared.hashes`」，不掃描專案自有檔；不觸碰 shared 自身的 `CLAUDE.md`、`VERSION`、`role.json`、`LICENSE`、`CHANGELOG.md`、`.gitattributes`。`-SourceName` 可指定寫入 `manifest.shared.name` 的名稱。
 
-### 回退
+**預期輸出（成功）**：
 
-同步前備份在 `<專案>/.codelk/local/backup/<txId>/`（保留最近 5 次）；從那裡把檔案複製回原位即可回退。重要變更前請先在專案 commit。
+```text
+Mode      : SYNCED
+Shared    : E:\Codelk-Shared (v0.1.0, name=Codelk)
+Project   : E:\MyProject
+TxId      : tx-20261225-xxxx
+Written   : 2, Deleted : 0, BackedUp : 1
+Managed   : 3 file(s)
+Render    : OK
+```
 
-## 步驟 3：遷移 0.2.0 專案
+**驗收**：`Mode      : SYNCED` 且 `Render    : OK`；退出碼 0。
+
+**第一次對播種出的專案執行時**會中止並印出：
+
+```text
+CONFLICT  .codelk/settings/mcp.json [Untracked Collision] 上游新增檔案，但本地已存在未被 manifest 追蹤的同名檔
+ERROR: 同步中止：1 項衝突未覆寫（可用 -Force <relPath> 或 -ForceAll）。磁碟未變更。
+```
+
+原因：該檔由 `seed-project` 寫入，但不在 `manifest.shared.hashes` 中，而 shared 也有同名檔。
+**處理**：確認要採用 shared 版本時加 `-Force .codelk/settings/mcp.json` 再跑一次（檔案已被備份到 `.codelk/local/backup/`）。
+
+**卡點**：
+- `Render    : WARNING`（退出碼 1）→ 資產已提交，但 `apply-settings.ps1` 失敗；到專案內手動跑 `.codelk/bin/apply-settings.ps1` 看錯誤。
+- `找不到目標 .codelk/manifest.json`、`專案仍有活躍會話`、`上游必須是 shared 倉庫`：同步驟 2。
+
+**回退**：同步前備份在 `<專案>/.codelk/local/backup/<txId>/`（保留最近 5 次，保留目錄結構）；從那裡把檔案複製回原位即可回退。重要變更前請先在專案 commit。
+
+---
+
+## 步驟 4：遷移 0.2.0 舊專案
+
+**目的**：把根目錄散置 `start-*.ps1`、`apply-settings.ps1`、`.env`、`framework.json` 的舊版專案遷成新結構。
 
 ```powershell
 pwsh -NoProfile -File scripts/migrate-v02.ps1 -ProjectDir E:\OldProject
 ```
 
-- 狀態存於 `<專案>/.codelk/local/migration-state.json`，三階段冪等：`backed_up` → `pending_merge` → `verified`。
-- 遇到 `secrets.env` 同鍵不同值：寫出 `.codelk/local/secrets.env.conflict.tmp`（值遮蔽）並停在 `pending_merge`；人工合併後刪除 tmp 再重跑。
-- 明文機密安全掃描命中（Git index／working tree／未追蹤檔，排除 `.codelk/local/`）：遮蔽前 4 碼並中止，清理後重跑。
-- 已完成再跑會輸出 `Status     : verified (already migrated)`。
+**三階段（冪等，可中斷續跑；狀態在 `.codelk/local/migration-state.json`）**：
 
-## 步驟 4（可選）：全域設定（install-global.ps1）
+| 狀態 | 動作 | 輸出 |
+|---|---|---|
+| `backed_up` | 備份舊框架檔至 `.codelk/local/legacy-backup/`；從舊設定抽出金鑰寫入 `secrets.env` | `Phase 1    : backed_up (N legacy item(s) backed up, M secret key(s) mapped)` |
+| `pending_merge` | 等待人工合併 `secrets.env.conflict.tmp`；刪除 tmp 後重跑即通過 | `Phase 2    : pending_merge resolved (conflictResolved=true)` |
+| `verified` | 安裝新骨架、首次渲染、明文機密掃描、提交 manifest、移除 `framework.json` | 見下方成功輸出 |
 
-```powershell
-pwsh -NoProfile -File scripts/optional/install-global.ps1 -Preview   # 先看將變更什麼
-pwsh -NoProfile -File scripts/optional/install-global.ps1            # 正式寫入（會先備份）
-pwsh -NoProfile -File scripts/optional/install-global.ps1 -Uninstall [-Force] [-Preview]
+**預期輸出（完成）**：
+
+```text
+Status     : verified
+Project    : E:\OldProject
+Framework  : v0.1.0 (from v0.2.0)
+Manifest   : .codelk/manifest.json (tx-20261225-xxxx)
+Scan       : PASS
 ```
 
-- 寫入對象：`%USERPROFILE%\.claude\settings.json`、`.codex\config.toml`、`.gemini\settings.json`、`.gemini\.env` 與 User 環境變數 `CODELK_API_KEY`（`-SkipEnvVar` 可略過）。
-- 備份與 manifest 在 `%USERPROFILE%\.codelk-global\`；輸出只顯示遮蔽值。
-- `-SecretsPath` 可指定金鑰來源；`-TargetHome` 可指向暫存目錄做測試。
-- 它不依賴任何專案；`start-*.ps1` 專案隔離模式仍是主要使用方式。
+**驗收**：`Status     : verified` 且 `Scan       : PASS`；退出碼 0。
 
-## 步驟 5：發版與檢查
+**已完成再跑**：`Status     : verified (already migrated)`，退出碼 0。
+**中斷收尾**：manifest 已提交但狀態不是 `verified` → `Status     : verified (manifest already committed; cleanup completed)`。
+
+**卡點**：
+- `secrets.env 存在 N 項金鑰衝突；已寫出 secrets.env.conflict.tmp` → 打開 `.codelk/local/secrets.env.conflict.tmp`（值已遮蔽），人工合併到 `.codelk/local/secrets.env`，刪除 tmp 後重跑。
+- `安全掃描發現 N 處明文憑證或殘留舊檔（值已遮蔽）` → 依列出的 `SECRET <檔案> line N: <遮蔽值>` 清理該位置後重跑；狀態停在 `pending_merge`，不會提交 manifest。
+- Git 歷史提交中掃到幾處金鑰 → 只印黃色警告並記 `historyKeyWarning=true`，不改寫歷史；請自行輪替金鑰。
+- 目標為母版或 framework、或存在存活 `activeSessions` → 拒絕執行。
+
+---
+
+## 步驟 5（可選）：寫入全域工具設定
+
+**目的**：讓不經 `start-*.ps1` 啟動的工具（直接開全域 CLI）也能用同一組端點。`start-*.ps1` 的專案隔離模式仍是主要方式。
+
+**先預覽（不寫任何檔案或環境變數）**：
 
 ```powershell
-# 修改任何 .ps1 / .ps1.example 後執行靜態檢查（兩者都要 exit 0）
-# lint-ps.ps1 在母版倉庫的 .codelk/scripts/lint-ps.ps1；framework 倉庫本身不含此檔
+pwsh -NoProfile -File scripts/optional/install-global.ps1 -Preview
+```
+
+預期輸出（每列為 `狀態  目標  說明`，值皆遮蔽）：
+
+```text
+UPDATE   .claude/settings.json        ANTHROPIC_BASE_URL, ANTHROPIC_AUTH_TOKEN, ANTHROPIC_MODEL (preview)
+UPDATE   .codex/config.toml           model=gpt-6.2-sol, model_providers.codelk.base_url=https://... (preview)
+UPDATE   .gemini/settings.json        model.name=gemini-4-neon (preview)
+UPDATE   .gemini/.env                 GOOGLE_GEMINI_BASE_URL, GEMINI_API_KEY, GEMINI_MODEL (preview)
+UPDATE   env:CODELK_API_KEY           sk-f**** -> sk-f**** (preview)
+Preview only - nothing changed.
+```
+
+（實際欄位順序與內容依你的 `secrets.env` 而定；無變更的列會是 `UNCHANGED <目標> no changes`。）
+
+**正式寫入（先備份）**：
+
+```powershell
+pwsh -NoProfile -File scripts/optional/install-global.ps1
+```
+
+預期結尾：
+
+```text
+Manifest  : C:\Users\<你>\.codelk-global\manifest.json
+Changed   : 5 item(s)
+```
+
+**驗收**：輸出只有鍵名與遮蔽值（前 4 碼 + `****`），重跑一次各列皆 `UNCHANGED`（冪等）。
+
+**寫入對象**：`%USERPROFILE%\.claude\settings.json`（`env`：`ANTHROPIC_BASE_URL`、`ANTHROPIC_AUTH_TOKEN`、`ANTHROPIC_MODEL`）、`%USERPROFILE%\.codex\config.toml`（頂層 `model`、`model_provider = "codelk"` 與 `# CODELK:MANAGED:START/END` 區塊內 `[model_providers.codelk]`）、`%USERPROFILE%\.gemini\settings.json`（`model.name`）、`%USERPROFILE%\.gemini\.env`（`GOOGLE_GEMINI_BASE_URL`、`GEMINI_API_KEY`、`GEMINI_MODEL`）與 User 環境變數 `CODELK_API_KEY`（`-SkipEnvVar` 略過）。所有檔案皆合併寫入、保留使用者自訂欄位。
+
+**其他參數**：`-SecretsPath <path>`（金鑰來源，預設為本腳本往上兩層 repo 根的 `.codelk/local/secrets.env`）、`-TargetHome <path>`（測試用目標家目錄）。
+
+**還原**：
+
+```powershell
+pwsh -NoProfile -File scripts/optional/install-global.ps1 -Uninstall -Preview   # 先看會還原什麼
+pwsh -NoProfile -File scripts/optional/install-global.ps1 -Uninstall           # 依 manifest 還原
+```
+
+預期結尾 `Uninstall done.`；安裝後被修改的項目會回報 `SKIP` 並保留 manifest，需加 `-Force` 才強制還原。
+**卡點**：`Uninstall incomplete: N item(s) kept.` → 有項目安裝後被改過；確認差異後再加 `-Force`。備份與狀態在 `%USERPROFILE%\.codelk-global\`。
+
+---
+
+## 步驟 6：發版與檢查
+
+**改了任何 `.ps1` / `.ps1.example` 後**（兩者都要退出碼 0）：
+
+```powershell
 pwsh -NoProfile -File <母版>\.codelk\scripts\lint-ps.ps1 -Root <framework 倉庫根>
 powershell.exe -NoProfile -File <母版>\.codelk\scripts\lint-ps.ps1 -Root <framework 倉庫根>
 ```
 
-- 規則：腳本 UTF-8 with BOM + LF、`#Requires -Version 5.1`、禁用 `Get-Content`／`Set-Content`／`Out-File`、外部檔讀寫用 `.NET` UTF-8 無 BOM API、路徑一律 `-LiteralPath`。
-- 發版前更新 `VERSION`（framework 與 shared 共用同一版號來源）；同步器會把新版本寫入專案 `manifest.json`。
-- 不要手動修改專案內由 framework 管理的 `start-*.ps1` 與 `.codelk/bin/*.ps1`──同步時會被視為 `Local Modified` 衝突。
+預期：`Scanned N file(s), 0 issue(s).`（framework 倉庫本身不含 `lint-ps.ps1`，需用母版的）。
+
+**發版**：更新 `VERSION`（framework 與 shared 共用同一版號來源）並記 `CHANGELOG.md`；同步器會把新版本寫入專案 `manifest.json`。
+
+**鐵律**：不要手動修改專案內由 framework 管理的 `start-*.ps1` 與 `.codelk/bin/*.ps1`——同步時會被視為 `Local Modified` 衝突。腳本規範（UTF-8 with BOM + LF、`#Requires -Version 5.1`、禁用 `Get-Content`／`Set-Content`／`Out-File`、外部檔 UTF-8 無 BOM、`-LiteralPath`）見母版 `.codelk/rules/powershell-standards.md`。
+
+---
 
 ## 常見問題
 
@@ -128,3 +282,5 @@ powershell.exe -NoProfile -File <母版>\.codelk\scripts\lint-ps.ps1 -Root <fram
 | `取得鎖逾時：目前由 <op>（pid N）持有` | 另一支腳本仍在執行；等它結束或確認後結束該 PID |
 | `secrets.env 存在 N 項金鑰衝突...` | 合併 `secrets.env.conflict.tmp` 到 `secrets.env`、刪除 tmp、重跑 `migrate-v02.ps1` |
 | `安全掃描發現 N 處明文憑證或殘留舊檔` | 依訊息列出的位置清理後重跑 |
+| `Uninstall incomplete: N item(s) kept.` | 安裝後被改過；確認差異後加 `-Force` 還原 |
+| `找不到金鑰來源：...`（install-global） | 先建立 `.codelk/local/secrets.env`，或以 `-SecretsPath` 指定 |
