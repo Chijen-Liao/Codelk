@@ -33,7 +33,10 @@ pwsh -NoProfile -File start-claude.ps1 -p "Reply with exactly OK"
 ```
 
 其他工具同理：`start-codex.ps1`、`start-gemini.ps1`、`start-vs-code.ps1`。
-`start-vs-code.ps1` 要求目前沒有既存 `Code` 進程，請先完全關閉 VS Code。
+`start-vs-code.ps1` 預設模式要求目前沒有既存 `Code` 進程，請先完全關閉 VS Code；
+若想和其他 VS Code 同時開，改用 `pwsh -NoProfile -File start-vs-code.ps1 -IsolatedProfile`
+（以 `--user-data-dir` 開獨立實例，設定檔放在 `.codelk/local/vscode-user-data`；也可用
+`-UserDataDir <dir>` 自訂目錄）。
 
 **預期**：`apply-settings.ps1` 印出 `AGENTS.md`、三工具 `MCP`、`rulesIndex`、`render` 行與
 `Mode        : full`；CLI 回覆 `OK` 且退出碼 0。結束後 `.codelk/local/render-state.json` 的
@@ -93,7 +96,7 @@ pwsh -NoProfile -File <framework>\scripts\sync-shared.ps1 -ProjectDir <本專案
 | `.codelk/docs/` | 給代理按需查閱的長文契約（小寫 kebab-case） |
 | `.codelk/settings/mcp.json` | MCP 定義（工具中立） |
 | `.codelk/manifest.json` | 受管檔來源／版本／Hash（入庫） |
-| `.codelk/local/` | 私密與狀態（不入庫）：`secrets.env`、`models-cache.json`、`render-state.json`、`.sync.lock`、`backup/` |
+| `.codelk/local/` | 私密與狀態（不入庫）：`secrets.env`、`models-cache.json`、`render-state.json`、`.sync.lock`、`backup/`、`vscode-user-data/`（`-IsolatedProfile` 的獨立 VS Code 設定檔） |
 | `.claude/`、`.codex/`、`.gemini/` | 三工具隔離運行殼（執行期產生，不入庫） |
 | `AGENTS.md`／`CLAUDE.md`／`GEMINI.md` | 代理規則入口與薄包覆 |
 | `src/`、`tests/`、`scripts/`、`config/`、`assets/`、`docs/`、`plans/`、`data/`、`output/`、`reports/`、`templates/` | 業務目錄 |
@@ -113,7 +116,9 @@ pwsh -NoProfile -File <framework>\scripts\sync-shared.ps1 -ProjectDir <本專案
 | `找不到 CLI 指令：<tool>` | 把對應 CLI 加入 PATH |
 | `Win32 錯誤 193（%1 不是有效的 Win32 應用程式）` | 啟動器以 `.exe`／`.cmd` 優先解析 CLI；若仍出現，確認 PATH 中的工具墊片（npm 的 `.cmd` 或 `.exe`）存在且可執行 |
 | `找不到 VS Code（code 指令或 Code.exe）` | VS Code 命令面板執行「Shell Install 'code' command in PATH」 |
-| `偵測到既存 VS Code 進程（PIDs: ...）` | 完全關閉 VS Code 後再跑 `start-vs-code.ps1` |
+| `偵測到既存 VS Code 進程（PIDs: ...）` | 完全關閉 VS Code 後再跑 `start-vs-code.ps1`；或改用 `start-vs-code.ps1 -IsolatedProfile`（或 `-UserDataDir <dir>`）開啟獨立實例 |
+| `本專案已有活躍 VS Code 會話（PIDs: ...）` | 隔離實例模式下，本專案先前由啟動器開啟的視窗仍在執行；先關閉該視窗再重跑 |
+| `指定的 user-data-dir 已被其他 VS Code 實例使用（<dir>）` | 該目錄已被其他 `Code.exe` 主進程占用；關閉該實例或改用 `-UserDataDir` 指定不同目錄 |
 | 跑完 `start-vs-code.ps1` 出現大量 `[main …]` log 或未看到成功訊息 | 同步最新 `start-vs-code.ps1`（舊版未設 `ELECTRON_NO_ATTACH_CONSOLE=1`／含 `FreeConsole()`）；完全關閉 VS Code 後重跑 |
 | `找不到 .codelk/local/secrets.env，將只使用行程環境變數。` | 複製範本並填入金鑰；若刻意用 process env 可忽略 |
 | `未定義的變數 ${VAR}...保留佔位符不展開` | 在 `secrets.env` 補上 `VAR=...`，或確認該 MCP 不需要此鍵 |

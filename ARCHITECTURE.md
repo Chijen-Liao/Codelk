@@ -62,7 +62,7 @@ Codelk-Ecosystem/
 ├── start-claude.ps1                     # 【納入 Git / 嚴禁嵌金鑰】Claude Code 隔離啟動器（執行期讀 secrets.env）
 ├── start-codex.ps1                      # 【納入 Git / 嚴禁嵌金鑰】Codex CLI 隔離啟動器
 ├── start-gemini.ps1                     # 【納入 Git / 嚴禁嵌金鑰】Gemini CLI 隔離啟動器
-├── start-vs-code.ps1                    # 【納入 Git / 嚴禁嵌金鑰】單實例檢查與環境注入後啟動 VS Code
+├── start-vs-code.ps1                    # 【納入 Git / 嚴禁嵌金鑰】單實例檢查與環境注入後啟動 VS Code（可選 -IsolatedProfile／-UserDataDir 開獨立實例）
 │
 ├── .codelk/                             # 專案本地單一真實來源（Project SSOT — 三分法）
 │   ├── manifest.json                    # 【納入 Git】唯一版本、雙通道 Hash 清單與遷移來源紀錄

@@ -9,7 +9,9 @@
     1. 取得 .codelk/local/.sync.lock；清理陳舊 activeSessions；驗校渲染產物
        （不符且無活躍會話 → 以 -LockHeld 呼叫 apply-settings.ps1 重建；有活躍會話 → 中止）
     2. 載入 .codelk/local/secrets.env（secrets 覆蓋 process env）並設定隔離變數
-    3. 單一主進程限制：偵測既存 Code 進程即拒絕（後續視窗會繼承第一個主進程的環境）
+    3. 既有進程檢查：預設模式偵測既存 Code 進程即拒絕（後續視窗會繼承第一個主進程的環境）。
+       -IsolatedProfile／-UserDataDir 模式改為只擋「本專案已有活躍 vs-code 會話」與
+       「同一個 user-data-dir 已被使用」，並以 --user-data-dir 啟動獨立實例，可與其他 VS Code 同時開
     4. 以 CreateProcessW + DETACHED_PROCESS 啟動 Code.exe（環境變數繼承自本腳本）
     5. 將 Code.exe PID 登錄 activeSessions 後釋放鎖；本腳本結束即離開終端
     6. 偵測到 Code 進程結束後，於背景清理自己的 activeSessions 記錄
@@ -18,10 +20,16 @@
   （背景清理模式）要清理的 activeSessions 記錄 PID。
 .PARAMETER CleanupStart
   （背景清理模式）要清理的 activeSessions 記錄 processStartTime。
+.PARAMETER IsolatedProfile
+  使用專案內的 <專案根>/.codelk/local/vscode-user-data 作為 --user-data-dir，啟動獨立 VS Code 實例。
+.PARAMETER UserDataDir
+  指定 --user-data-dir（相對路徑以專案根為基準）；與 -IsolatedProfile 不可同時指定。
 #>
 param(
     [int]$CleanupPid = 0,
-    [string]$CleanupStart = ''
+    [string]$CleanupStart = '',
+    [switch]$IsolatedProfile,
+    [string]$UserDataDir = ''
 )
 
 Set-StrictMode -Version Latest
@@ -80,6 +88,73 @@ function Find-CodeExe {
         if ([System.IO.File]::Exists($c)) { return $c }
     }
     return ''
+}
+
+function Resolve-ProfileDir {
+    param(
+        [string]$Root,
+        [switch]$UseIsolatedProfile,
+        [string]$CustomDir
+    )
+    if ($UseIsolatedProfile -and -not [string]::IsNullOrWhiteSpace($CustomDir)) {
+        Stop-Launch '不可同時指定 -IsolatedProfile 與 -UserDataDir。'
+    }
+    $dir = ''
+    if ($UseIsolatedProfile) {
+        $dir = [System.IO.Path]::Combine([System.IO.Path]::Combine([System.IO.Path]::Combine($Root, '.codelk'), 'local'), 'vscode-user-data')
+    } elseif (-not [string]::IsNullOrWhiteSpace($CustomDir)) {
+        if ([System.IO.Path]::IsPathRooted($CustomDir)) {
+            $dir = $CustomDir
+        } else {
+            $dir = [System.IO.Path]::Combine($Root, $CustomDir)
+        }
+    } else {
+        return ''
+    }
+    $dir = [System.IO.Path]::GetFullPath($dir)
+    $dir = $dir.TrimEnd([char[]]@('\', '/'))
+    return $dir
+}
+
+function Get-CodeMainCommandLines {
+    # 回傳主進程（不是 --type= helper）的 CommandLine 與 PID；查詢失敗回傳 $null
+    $items = New-Object System.Collections.ArrayList
+    try {
+        $procs = @(Get-CimInstance -ClassName Win32_Process -ErrorAction Stop | Where-Object { $_.Name -ieq 'Code.exe' })
+        foreach ($p in $procs) {
+            $cmd = [string]$p.CommandLine
+            if ([string]::IsNullOrWhiteSpace($cmd)) { continue }
+            if ($cmd -match '--type=') { continue }
+            [void]$items.Add([pscustomobject]@{ ProcessId = [int]$p.ProcessId; CommandLine = $cmd })
+        }
+        return @($items.ToArray())
+    } catch {
+        return $null
+    }
+}
+
+function Test-UserDataDirInUse {
+    # 是否有任何 Code 主進程已使用同一個 --user-data-dir；查詢失敗回傳 $true（保守拒絕）
+    param([string]$ProfileDir)
+    $procs = Get-CodeMainCommandLines
+    if ($null -eq $procs) { return $true }
+    $target = $ProfileDir.TrimEnd([char[]]@('\', '/'))
+    foreach ($p in $procs) {
+        $cmd = [string]$p.CommandLine
+        $m = [regex]::Match($cmd, '--user-data-dir(?:=|\s+)(?:"([^"]+)"|(\S+))')
+        if (-not $m.Success) { continue }
+        $val = $m.Groups[1].Value
+        if ([string]::IsNullOrEmpty($val)) { $val = $m.Groups[2].Value }
+        if ([string]::IsNullOrEmpty($val)) { continue }
+        try {
+            $v = [System.IO.Path]::GetFullPath($val)
+        } catch {
+            continue
+        }
+        $v = $v.TrimEnd([char[]]@('\', '/'))
+        if ($v -ieq $target) { return $true }
+    }
+    return $false
 }
 
 function Start-DetachedProcess {
@@ -173,12 +248,29 @@ try {
     }
     $state = Read-RenderState
 
-    # 單一主進程限制：既存 Code 進程會讓新視窗繼承第一個主進程的環境，隔離失效
-    $running = @(Get-Process -Name 'Code' -ErrorAction SilentlyContinue)
-    if ($running.Count -gt 0) {
-        $processIds = ($running.Id | Sort-Object) -join ', '
-        Exit-CodelkLock
-        Stop-Launch ('偵測到既存 VS Code 進程（PIDs: {0}）；請先完全結束 VS Code 再執行本腳本。' -f $processIds)
+    # 既有進程檢查
+    # - 預設模式：任何既存 Code 進程都拒絕（後續視窗會繼承第一個主進程的環境，隔離失效）
+    # - 隔離實例模式：只擋本專案既有會話與同一個 user-data-dir 的被佔用，可與其他 VS Code 同時開
+    $profileDir = Resolve-ProfileDir -Root $script:Root -UseIsolatedProfile:$IsolatedProfile -CustomDir $UserDataDir
+    $isolated = (-not [string]::IsNullOrEmpty($profileDir))
+    if ($isolated) {
+        $ownSessions = @($liveSessions | Where-Object { [string](Get-Prop -Object $_ -Name 'tool') -eq $script:ToolName })
+        if ($ownSessions.Count -gt 0) {
+            $ids = @($ownSessions | ForEach-Object { Get-Prop -Object $_ -Name 'pid' }) -join ', '
+            Exit-CodelkLock
+            Stop-Launch ('本專案已有活躍 VS Code 會話（PIDs: {0}）；請先關閉該視窗再執行本腳本。' -f $ids)
+        }
+        if (Test-UserDataDirInUse -ProfileDir $profileDir) {
+            Exit-CodelkLock
+            Stop-Launch ('指定的 user-data-dir 已被其他 VS Code 實例使用（{0}）；請先關閉該實例或改用不同的目錄。' -f $profileDir)
+        }
+    } else {
+        $running = @(Get-Process -Name 'Code' -ErrorAction SilentlyContinue)
+        if ($running.Count -gt 0) {
+            $processIds = ($running.Id | Sort-Object) -join ', '
+            Exit-CodelkLock
+            Stop-Launch ('偵測到既存 VS Code 進程（PIDs: {0}）；請先完全結束 VS Code 再執行本腳本（或改用 -IsolatedProfile／-UserDataDir 開啟獨立實例）。' -f $processIds)
+        }
     }
 
     $secrets = Read-SecretsEnv
@@ -196,7 +288,13 @@ try {
     # 設此變數讓隔離啟動的 Code.exe 不附著主控台（僅影響主行程 console 附著，不影響 GUI／整合終端）。
     [System.Environment]::SetEnvironmentVariable('ELECTRON_NO_ATTACH_CONSOLE', '1')
 
-    $newPid = Start-DetachedProcess -ExePath $codeExe -ArgumentLine ('"' + $script:Root + '"') -WorkingDirectory $script:Root
+    if ($isolated) {
+        if (-not [System.IO.Directory]::Exists($profileDir)) { [void][System.IO.Directory]::CreateDirectory($profileDir) }
+        $argLine = ('--user-data-dir "' + $profileDir + '" "' + $script:Root + '"')
+    } else {
+        $argLine = ('"' + $script:Root + '"')
+    }
+    $newPid = Start-DetachedProcess -ExePath $codeExe -ArgumentLine $argLine -WorkingDirectory $script:Root
     if ($newPid -lt 0) {
         Exit-CodelkLock
         Stop-Launch '啟動 VS Code 失敗（CreateProcessW 回傳錯誤）。'

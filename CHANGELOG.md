@@ -6,6 +6,7 @@
 ## [Unreleased]
 
 ### Added
+- **`start-vs-code.ps1` 隔離實例模式（`-IsolatedProfile`／`-UserDataDir`）**：以 `--user-data-dir` 啟動獨立 VS Code 主進程，可與其他 VS Code（共用 `%APPDATA%\Code` 的日常實例、其他專案的實例）同時開，環境變數與隔離設定只屬於該實例。`-IsolatedProfile` 固定使用 `.codelk/local/vscode-user-data`；`-UserDataDir <dir>` 自訂目錄（相對路徑以專案根為基準）；兩者不可同時指定。此模式跳過全域 `Code` 進程檢查，改為只擋本專案存活的 `vs-code` 會話與同一 `user-data-dir` 被其他 `Code.exe` 主進程占用（掃描 `Win32_Process` CommandLine，查詢失敗保守拒絕）。預設模式行為不變（任何既存 `Code` 進程即拒絕，錯誤訊息加上改用隔離實例的提示）。`templates/framework/start-vs-code.ps1.example` 同步；`docs/MANUAL.md`、`docs/GETTING-STARTED.md`、`docs/project/USER-GUIDE.md`、`templates/framework/docs/USER-GUIDE.md.example`、`docs/MAINTAINING.md`、`ARCHITECTURE.md` 同步更新。
 - **起手路徑 `docs/GETTING-STARTED.md`**：給第一次從 GitHub 取得母版的人，線性走完「派生 framework（可選 shared）→ `seed-project.ps1` 播種 → 填金鑰 → 渲染並啟動 → 收尾」；含預期輸出、驗收與常見卡點，並附「派生 project vs 播種」對照表。`README.md` 新增「你是誰？」分流表。
 - **檔案命名與讀者區隔規範**：新增 `.codelk/rules/file-naming.md`（並以 `templates/framework/.codelk/rules/file-naming.md.example` 隨 `seed-project` 帶入專案；`AGENTS.md` 與 `AGENTS.md.example` 規則索引引用）。入口文件全大寫＝人讀（`README.md`、`GETTING-STARTED.md`、`MANUAL.md`、`DERIVATION.md`、`USER-GUIDE.md`）；全小寫 kebab-case＝代理讀（`.codelk/rules/*.md`、`.codelk/docs/*.md`）；`AGENTS.md`／`CLAUDE.md`／`GEMINI.md`／`SKILL.md` 為工具例外。
 - **Git Tag 規範 `.codelk/rules/git-tag-policy.md`**（並以 `templates/framework/.codelk/rules/git-tag-policy.md.example` 帶入新專案；`AGENTS.md`／`AGENTS.md.example` 規則索引引用）：只在發佈版本時打 annotated tag（`vX.Y.Z` 與 `VERSION`、`CHANGELOG` 三處一致）；日常變更只留 `[Unreleased]`、不打 tag；禁止移動／刪除已推送 tag。

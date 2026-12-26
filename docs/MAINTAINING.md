@@ -52,7 +52,7 @@
 
 | 檔案 | 另一份在哪 | 用途 |
 |---|---|---|
-| `start-*.ps1`（根目錄 4 支） | `templates/framework/start-*.ps1.example` | 根目錄給 project profile；`.example` 給 `seed-project` 落成新專案 |
+| `start-*.ps1`（根目錄 4 支） | `templates/framework/start-*.ps1.example` | 根目錄給 project profile；`.example` 給 `seed-project` 落成新專案；改動時兩份同步（`start-vs-code.ps1` 與 `.example` 須逐位元一致） |
 | `.codelk/rules/*.md`（`file-naming.md`、`git-tag-policy.md`、`powershell-standards.md`） | `templates/framework/.codelk/rules/*.md.example` | 母版／framework／shared 的規則；`.example` 隨播種落至新專案 |
 | `.codelk/scripts/lint-ps.ps1` | `templates/framework/.codelk/scripts/lint-ps.ps1.example` | 母版的靜態檢查器；`.example` 隨播種落至新專案 |
 | `docs/project/USER-GUIDE.md` | `templates/framework/docs/USER-GUIDE.md.example` | 派生 project 用的版本／播種時的版本（目前內容相同，改動時一起改） |

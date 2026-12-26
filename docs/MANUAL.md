@@ -92,6 +92,8 @@ pwsh -NoProfile -File start-claude.ps1
 pwsh -NoProfile -File start-codex.ps1
 pwsh -NoProfile -File start-gemini.ps1
 pwsh -NoProfile -File start-vs-code.ps1
+# 若已開著其他 VS Code，改用隔離實例（可與其他 VS Code 同時開）：
+pwsh -NoProfile -File start-vs-code.ps1 -IsolatedProfile
 ```
 
 啟動器會自動驗校渲染產物、載入 `secrets.env` 並設定隔離環境變數；額外傳給腳本的參數會原樣轉發給 CLI（例如 `pwsh -NoProfile -File start-claude.ps1 -p "hello"`）。
@@ -162,6 +164,7 @@ pwsh -NoProfile -File <framework>\scripts\sync-shared.ps1 -ProjectDir <project> 
 │   └── models.override.json  # 模型覆寫範本（目前僅範本檔，未被腳本消費）
 └── local/               # 【不入庫】本機私密與執行期狀態
     ├── secrets.env      # 金鑰來源（唯一允許放明文金鑰的地方）
+    ├── vscode-user-data/  # start-vs-code.ps1 -IsolatedProfile 的獨立 VS Code 設定檔（執行期產生）
     ├── models-cache.json
     ├── render-state.json
     ├── .sync.lock
@@ -365,12 +368,19 @@ Render     : OK
 | Claude Code | `claude` | `CLAUDE_CONFIG_DIR=<專案>/.claude` | — | 隔離設定落 `/.claude/`（`.claude/.claude.json`、`.claude/settings.json`） |
 | Codex CLI | `codex` | `CODEX_HOME=<專案>/.codex` | `--no-daemon`；另由 `secrets.env` 產生非機密 `-c` 參數：`model`、`model_provider="codelk"`、`[model_providers.codelk]`（`base_url`、`env_key="CODELK_API_KEY"`、`wire_api="responses"`）與 `projects."<專案根>".trust_level="trusted"` | 設定落 `/.codex/config.toml`。金鑰只由行程環境變數提供（`CODELK_API_KEY`）；`CODEX_MODEL`（或 `OPENAI_MODEL`）、`OPENAI_BASE_URL` 未設時不注入對應參數 |
 | Gemini CLI | `gemini` | `GEMINI_CLI_HOME=<專案根>`；另設 `GEMINI_CLI_TRUST_WORKSPACE=true`，且 `GEMINI_API_KEY` 有值時設 `GEMINI_CLI_AUTH_OVERRIDE=gemini-api-key` | — | 設定落 `/.gemini/`（`settings.json`、`.env`）；輪詢 `Win32_Process` 追蹤實際子 `node.exe` PID。`GOOGLE_GEMINI_BASE_URL`、`GEMINI_API_KEY`、`GEMINI_MODEL` 全部由 process env 注入 |
-| VS Code | `code`／`Code.exe` | `CLAUDE_CONFIG_DIR`、`CODEX_HOME`、`GEMINI_CLI_HOME`、`GEMINI_CLI_TRUST_WORKSPACE` 設定，且 `GEMINI_API_KEY` 有值時設 `GEMINI_CLI_AUTH_OVERRIDE`；另設 `ELECTRON_NO_ATTACH_CONSOLE=1` | — | 單一主進程限制：已有 `Code` 進程即拒絕；以 `CreateProcessW + DETACHED_PROCESS` 開啟專案根；背景守望程序在 Code 結束後清理會話 |
+| VS Code | `code`／`Code.exe` | `CLAUDE_CONFIG_DIR`、`CODEX_HOME`、`GEMINI_CLI_HOME`、`GEMINI_CLI_TRUST_WORKSPACE` 設定，且 `GEMINI_API_KEY` 有值時設 `GEMINI_CLI_AUTH_OVERRIDE`；另設 `ELECTRON_NO_ATTACH_CONSOLE=1` | `-IsolatedProfile`、`-UserDataDir <dir>`（皆選用） | 預設：既有 `Code` 進程即拒絕，以 `CreateProcessW + DETACHED_PROCESS` 開啟專案根；隔離實例：以 `--user-data-dir` 開啟獨立實例，可與其他 VS Code 同時開；背景守望程序在 Code 結束後清理會話 |
 
 - 參數轉發：啟動器把 `-File` 之後的所有參數原樣傳給 CLI（例：`pwsh -NoProfile -File start-claude.ps1 -p "hello"`）。
 - `start-vs-code.ps1` 的 `-CleanupPid`／`-CleanupStart` 是背景守望程序專用，使用者不需傳入。
 - **VS Code 啟動輸出**：以 `CreateProcessW + DETACHED_PROCESS` 啟動並設 `ELECTRON_NO_ATTACH_CONSOLE=1`（避免 Electron 主行程把 `[main …]` log 印回啟動者終端）；成功時終端只會印出 `VS Code 已啟動（isolated, pid N）。` 一行。**勿在啟動前呼叫 `FreeConsole()`**：會使主控台 stdout 控制代碼失效，導致成功訊息被吞掉。
-- **為什麼 VS Code 要單一主進程**：新視窗會繼承第一個 Code 主進程的環境，若已有 Code 在跑，隔離環境變數不會生效，所以啟動器直接拒絕並列出既存 PID。
+- **為什麼預設模式要單一主進程**：新視窗會繼承第一個 Code 主進程的環境，若已有 Code 在跑，隔離環境變數不會生效，所以啟動器直接拒絕並列出既存 PID。
+- **隔離實例模式（`-IsolatedProfile`／`-UserDataDir`）**：以 `--user-data-dir` 啟動獨立的 VS Code 主進程，環境變數（`secrets.env` 與隔離變數）只屬於該實例，因此可與其他 VS Code（例如共用 `%APPDATA%\Code` 的日常實例、其他專案的實例）同時開，互不影響。
+  - `-IsolatedProfile`：固定使用 `<專案根>/.codelk/local/vscode-user-data`（位於不入庫的 `.codelk/local/`）。
+  - `-UserDataDir <dir>`：自訂目錄；相對路徑以專案根為基準。與 `-IsolatedProfile` 不可同時指定。
+  - 此模式**跳過**全域 `Code` 進程檢查，改為只擋兩件事：(1) 本專案已有存活的 `vs-code` 會話（`activeSessions` 的 PID 仍存在）；(2) 同一個 `user-data-dir` 已被其他 `Code.exe` 主進程使用（掃描 `Win32_Process` 的 CommandLine；查詢失敗時保守拒絕）。
+  - 啟動命令列為 `Code.exe --user-data-dir "<profileDir>" "<專案根>"`。每個目錄各自擁有獨立的設定、擴充功能狀態與視窗狀態；首次啟動是全新設定檔，需自行登入／選擇主題（若想沿用日常設定，可自行複製 `%APPDATA%\Code\User`）。
+  - 獨立實例的擴充功能目錄仍為共用預設（`~/.vscode/extensions`）；需要完全隔離擴充功能時可自行在 `start-vs-code.ps1` 外以 `code --user-data-dir ... --extensions-dir ...` 啟動（本腳本未提供該參數）。
+  - 適合場景：在專案資料夾下由啟動器開啟，讓該工作區的 VS Code 與整合終端拿到啟動器才有的金鑰與隔離環境，而不受其他已開啟 VS Code 影響。
 - 隔離設定目錄（`.claude/`、`.codex/`、`.gemini/`）由 `apply-settings.ps1` 與工具執行期寫入，**不入庫**（`.gitignore` 根錨定忽略）。
 - **CLI 解析（Windows Shim 防呆）**：啟動器以 `Get-Command -Name @("$Name.exe", "$Name.cmd") -CommandType Application` 依序解析實體執行檔與批次檔（npm 全域工具如 `gemini` 會同時產生 `.cmd` 與 `.ps1`，裸名稱查詢會優先回傳 `.ps1`，直接交給 `Start-Process` 會觸發 `Win32 錯誤 193`）。若只有 `.ps1` 墊片，則改以目前 PowerShell 執行檔 `-NoProfile -File <shim>` 啟動。`start-vs-code.ps1` 的 `Find-CodeExe` 同樣顯式查詢 `code.cmd`／`code.exe` 後再推導 `Code.exe`。
 
@@ -664,7 +674,9 @@ pwsh -NoProfile -File <framework>\scripts\optional\install-global.ps1 -Uninstall
 | `找不到 CLI 指令：<tool>` | CLI 不在 PATH | 安裝並確認 `claude`／`codex`／`gemini`／`code` 可在終端直接執行 |
 | `Win32 錯誤 193（%1 不是有效的 Win32 應用程式）` | 把 PowerShell 墊片（`.ps1`）當成可執行檔直接交給 `Start-Process` | 啟動器已以 `.exe`／`.cmd` 優先解析並對 `.ps1` 改走 `PowerShell -NoProfile -File`；自訂腳本請遵守 `.codelk/rules/powershell-standards.md` §6 |
 | `找不到 VS Code（code 指令或 Code.exe）` | `code` 不在 PATH | 在 VS Code 執行「Shell Command: Install 'code' command in PATH」 |
-| `偵測到既存 VS Code 進程（PIDs: ...）` | 已開著 VS Code；隔離環境變數會被既有主進程繼承 | 完全結束所有 VS Code 視窗後再跑 `start-vs-code.ps1` |
+| `偵測到既存 VS Code 進程（PIDs: ...）` | 已開著 VS Code；預設模式下隔離環境變數會被既有主進程繼承 | 完全結束所有 VS Code 視窗後再跑 `start-vs-code.ps1`；或改用 `start-vs-code.ps1 -IsolatedProfile`（或 `-UserDataDir <dir>`）開啟獨立實例 |
+| `本專案已有活躍 VS Code 會話（PIDs: ...）` | 隔離實例模式下，本專案先前由啟動器開啟的視窗仍在執行 | 先關閉該視窗（背景守望程序會清除會話記錄）再重跑；不要同時開兩個同一專案的隔離實例 |
+| `指定的 user-data-dir 已被其他 VS Code 實例使用（<dir>）` | 該 `--user-data-dir` 已被其他 `Code.exe` 主進程占用 | 關閉使用該目錄的實例，或改用 `-UserDataDir` 指定不同目錄 |
 | 跑完 `start-vs-code.ps1` 後終端出現大量 `[main …]`／`update#setState` log | 舊版啟動器未設 `ELECTRON_NO_ATTACH_CONSOLE=1`，Electron 主行程 `AttachConsole(-1)` 附著到啟動者主控台 | 同步最新 `start-vs-code.ps1`（`sync-framework.ps1 -Force start-vs-code.ps1`）；新版會設 `ELECTRON_NO_ATTACH_CONSOLE=1` |
 | 跑完 `start-vs-code.ps1` 未看到「VS Code 已啟動（isolated, pid N）」 | 舊版啟動器在啟動前呼叫 `FreeConsole()`，使 stdout 控制代碼失效 | 同步最新 `start-vs-code.ps1`；新版已移除 `FreeConsole()` |
 | `找不到 .codelk/local/secrets.env，將只使用行程環境變數。`（黃色警告） | 專案沒有 `secrets.env` | 複製範本並填入金鑰（見第 5 節）；若確實要用 process env 可忽略 |
@@ -700,7 +712,7 @@ pwsh -NoProfile -File <framework>\scripts\optional\install-global.ps1 -Uninstall
 | `.codelk/bin/apply-settings.ps1` | — | `-RefreshRulesOnly`、`-LockHeld`（父腳本用） |
 | `.codelk/bin/sync-models.ps1` | — | `-TimeoutSec`、`-OllamaTimeoutSec`、`-SkipOllama`、`-IncludeOllama`、`-LockHeld`（父腳本用） |
 | `start-claude.ps1`／`start-codex.ps1`／`start-gemini.ps1` | — | 其餘參數原樣轉發給 CLI |
-| `start-vs-code.ps1` | — | `-CleanupPid`、`-CleanupStart`（背景守望專用） |
+| `start-vs-code.ps1` | — | `-IsolatedProfile`、`-UserDataDir <dir>`；`-CleanupPid`、`-CleanupStart`（背景守望專用） |
 | `.codelk/scripts/lint-ps.ps1`（母版；project 亦隨 `.codelk/**` 帶走；framework 模板 `templates/framework/.codelk/scripts/lint-ps.ps1.example` 讓新播種專案內建） | — | `-Root` |
 
 ### 檔案位置速查

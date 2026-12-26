@@ -57,7 +57,7 @@ pwsh -NoProfile -File scripts/export-role.ps1 -Role framework
 ```text
 Role      : framework
 Output    : E:\Codelk\dist\framework
-Copied    : 46 file(s) (+ role.json)
+Copied    : 48 file(s) (+ role.json)
 Skipped   : 37 source file(s)
 RootMaps  : 2 file(s)
 Audit     : PASS
@@ -130,7 +130,10 @@ pwsh -NoProfile -File start-claude.ps1 -p "Reply with exactly OK"
 ```
 
 其他工具同理：`start-codex.ps1`、`start-gemini.ps1`、`start-vs-code.ps1`。
-`start-vs-code.ps1` 要求目前沒有既存 `Code` 進程，請先完全關閉 VS Code。
+`start-vs-code.ps1` 預設模式要求目前沒有既存 `Code` 進程，請先完全關閉 VS Code；
+若想和其他 VS Code 同時開，改用 `pwsh -NoProfile -File start-vs-code.ps1 -IsolatedProfile`
+（以 `--user-data-dir` 開獨立實例，設定檔放在 `.codelk/local/vscode-user-data`；也可用
+`-UserDataDir <dir>` 自訂目錄）。
 
 **預期**：`apply-settings.ps1` 印出 `AGENTS.md`、三工具 `MCP`、`rulesIndex`、`render` 的
 `UPDATED`／`UNCHANGED` 行與 `Mode        : full`（剛播種完應全為 `UNCHANGED`）；CLI 回覆 `OK`
