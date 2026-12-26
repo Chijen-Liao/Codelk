@@ -136,11 +136,11 @@ pwsh -NoProfile -File scripts/sync-shared.ps1 -ProjectDir E:\MyProject -SharedDi
 
 ```text
 Mode      : SYNCED
-Shared    : E:\Codelk-Shared (v0.1.0, name=Codelk)
+Shared    : E:\Codelk-Shared (v0.1.0, name=Codelk-Shared)
 Project   : E:\MyProject
 TxId      : tx-20261225-xxxx
 Written   : 2, Deleted : 0, BackedUp : 1
-Managed   : 3 file(s)
+Managed   : 4 file(s)
 Render    : OK
 ```
 
