@@ -26,7 +26,7 @@
 
 ## 5. 執行與自動化檢查契約
 - **禁止使用 `-ExecutionPolicy Bypass`**：執行或測試任何 `.ps1` 腳本時，統一使用 `pwsh -NoProfile -File <path>` 與 `powershell.exe -NoProfile -File <path>`（不加 `-ExecutionPolicy Bypass`，避免觸發環境安全策略攔截）。
-- **交付前強制靜態檢查**：每次新增或修改任何 `.ps1` / `.ps1.example` 後，必須主動執行 `pwsh -NoProfile -File .codelk/scripts/lint-ps.ps1`，確認退出碼為 0 後方可交付。
+- **交付前強制靜態檢查**：每次新增或修改任何 `.ps1` / `.ps1.example` 後，必須主動執行 `pwsh -NoProfile -File .codelk/scripts/lint-ps.ps1`，確認退出碼為 0 後方可交付。若本倉庫沒有 `.codelk/scripts/lint-ps.ps1`（例如 framework 派生倉庫，或舊版播種專案），改用母版同名腳本並以 `-Root <倉庫根>` 指定，例如 `pwsh -NoProfile -File <母版>\.codelk\scripts\lint-ps.ps1 -Root <倉庫根>`。
 
 ## 6. Windows 外部 CLI 啟動與 Shim 解析防呆
 - **禁止直接將無副檔名的 `Get-Command` 結果傳給 `Start-Process`**：Windows 環境下透過 npm 安裝的全域工具（如 `codex`、`gemini`、`claude`）會同時產生 `.cmd` 與 `.ps1` 墊片（Shim），且 `Get-Command` 會優先返回 `.ps1`（`ExternalScript`）。直接將 `.ps1` 傳入 `Start-Process -FilePath` 會觸發 `Win32 錯誤 193（%1 不是有效的 Win32 應用程式）`。

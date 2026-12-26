@@ -25,6 +25,7 @@
 - **framework profile 補齊代理規則入口**：`role.json` 的 framework owns 新增 `.codelk/rules/**`、`AGENTS.md`、`CLAUDE.md`、`GEMINI.md`；framework 派生倉庫現在也有規則索引。
 - **seed 不再與 shared 衝突**：`seed-project.ps1` 將模板建立的共享檔（`.codelk/settings/mcp.json`、`.codelk/rules/file-naming.md`、`.codelk/rules/git-tag-policy.md`、`.codelk/rules/powershell-standards.md`）記入 `manifest.shared.hashes`；`sync-shared.ps1`／`sync-framework.ps1` 的 `Untracked Collision` 改為僅在本地未追蹤同名檔「內容不同」時才報（相同則直接 adopt）。
 - **模板補齊共用規則與 lint**：`templates/framework/.codelk/rules/` 新增 `powershell-standards.md.example`；`templates/framework/.codelk/scripts/lint-ps.ps1.example` 讓新播種專案內建 `.codelk/scripts/lint-ps.ps1`（可直接執行）；`docs/MANUAL.md`、`docs/framework/USER-GUIDE.md`、`docs/project/USER-GUIDE.md`、`docs/GETTING-STARTED.md`、`docs/MAINTAINING.md`、`STRUCTURE.md` 的模板清單與範例計數同步更新。
+- **`powershell-standards.md` 新增 lint fallback**：沒有 `.codelk/scripts/lint-ps.ps1` 的倉庫（framework 派生倉庫、舊版播種專案）改用母版同名腳本加 `-Root <倉庫根>`；模板 `.example` 同步。
 
 ## [0.1.0] - 2026-12-25
 

@@ -256,7 +256,7 @@ pwsh -NoProfile -File <母版>\.codelk\scripts\lint-ps.ps1 -Root <framework 倉�
 powershell.exe -NoProfile -File <母版>\.codelk\scripts\lint-ps.ps1 -Root <framework 倉庫根>
 ```
 
-預期：`Scanned N file(s), 0 issue(s).`（framework 倉庫的 `.codelk/scripts/` 目前不含 `lint-ps.ps1`，需用母版的；新播種的專案已內建 `.codelk/scripts/lint-ps.ps1`）。
+預期：`Scanned N file(s), 0 issue(s).`（framework 倉庫的 `.codelk/scripts/` 目前不含 `lint-ps.ps1`，需用母版的；新播種的專案已內建 `.codelk/scripts/lint-ps.ps1`。此即 `powershell-standards.md` §5 的 fallback）。
 
 **發版**：更新 `VERSION`（framework 與 shared 共用同一版號來源）並記 `CHANGELOG.md`；同步器會把新版本寫入專案 `manifest.json`。
 
