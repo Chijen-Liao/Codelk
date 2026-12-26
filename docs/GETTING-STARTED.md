@@ -57,7 +57,7 @@ pwsh -NoProfile -File scripts/export-role.ps1 -Role framework
 ```text
 Role      : framework
 Output    : E:\Codelk\dist\framework
-Copied    : 48 file(s) (+ role.json)
+Copied    : 49 file(s) (+ role.json)
 Skipped   : 37 source file(s)
 RootMaps  : 2 file(s)
 Audit     : PASS
