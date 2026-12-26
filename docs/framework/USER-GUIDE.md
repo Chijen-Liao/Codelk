@@ -46,7 +46,7 @@ pwsh -NoProfile -File scripts/seed-project.ps1 -TargetDir E:\MyProject
 ```text
 Target     : E:\MyProject
 Framework  : E:\Codelk\dist\framework (v0.1.0)
-Templates  : 23
+Templates  : 24
 Managed    : 7 file(s)
 Manifest   : .codelk/manifest.json (tx-20261225-ab12)
 Render     : OK
@@ -256,7 +256,7 @@ pwsh -NoProfile -File <母版>\.codelk\scripts\lint-ps.ps1 -Root <framework 倉�
 powershell.exe -NoProfile -File <母版>\.codelk\scripts\lint-ps.ps1 -Root <framework 倉庫根>
 ```
 
-預期：`Scanned N file(s), 0 issue(s).`（framework 倉庫本身不含 `lint-ps.ps1`，需用母版的）。
+預期：`Scanned N file(s), 0 issue(s).`（framework 倉庫的 `.codelk/scripts/` 目前不含 `lint-ps.ps1`，需用母版的；新播種的專案已內建 `.codelk/scripts/lint-ps.ps1`）。
 
 **發版**：更新 `VERSION`（framework 與 shared 共用同一版號來源）並記 `CHANGELOG.md`；同步器會把新版本寫入專案 `manifest.json`。
 

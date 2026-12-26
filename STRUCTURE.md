@@ -72,10 +72,11 @@ Codelk/
 │   │   ├── .claude/settings.json.example
 │   │   ├── .codex/config.toml.example
 │   │   ├── .gemini/settings.json.example
-│   │   └── .codelk/                     #     .codelk 骨架範本（11 個 .example）
+│   │   └── .codelk/                     #     .codelk 骨架範本（12 個 .example）
 │   │       ├── agents/example-agent.md.example
 │   │       ├── commands/example-command.md.example
 │   │       ├── rules/{domain-rules,project-rules,file-naming,git-tag-policy,powershell-standards}.md.example
+│   │       ├── scripts/lint-ps.ps1.example   #   PowerShell 靜態檢查器（seed 後可直接執行）
 │   │       ├── settings/{mcp.json,models.override.json}.example
 │   │       └── skills/example-skill/SKILL.md.example
 │   └── project/                         #   → project 的 templates/（業務文件範本）

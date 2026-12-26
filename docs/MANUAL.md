@@ -264,7 +264,7 @@ pwsh -NoProfile -File <framework>\scripts\seed-project.ps1 -TargetDir <path> [-F
 
 1. 驗證上游 `role = framework`、讀取 `VERSION` 作為基準版本。
 2. 建立標準骨架目錄（`src`、`tests`、`scripts`、`config`、`assets`、`docs`、`plans`、`data/raw`、`data/processed`、`output`、`reports`、`templates` 與 `.codelk/*`）並在各目錄放 `.gitkeep`。
-3. 鏡像 framework `templates/`：剝除 `.example` 後落至專案（`.claude/settings.json`、`.codex/config.toml`、`.gemini/settings.json`、`AGENTS.md`、`CLAUDE.md`、`GEMINI.md`、`docs/USER-GUIDE.md`、`.codelk/rules/file-naming.md`、`.codelk/rules/git-tag-policy.md`、`.codelk/rules/powershell-standards.md`、`.codelk/rules/domain-rules.md`、`.codelk/rules/project-rules.md`、`.codelk/settings/mcp.json`、`.codelk/local/secrets.env`、`.codelk/local/models-cache.json`、`.codelk/skills/...`、`.codelk/agents/...`、`.codelk/commands/...`）；排除 framework 專屬的 `README.md.example`、`README-shared.md.example`、`.gitignore`、`gitignore.project.example`。
+3. 鏡像 framework `templates/`：剝除 `.example` 後落至專案（`.claude/settings.json`、`.codex/config.toml`、`.gemini/settings.json`、`AGENTS.md`、`CLAUDE.md`、`GEMINI.md`、`docs/USER-GUIDE.md`、`.codelk/rules/file-naming.md`、`.codelk/rules/git-tag-policy.md`、`.codelk/rules/powershell-standards.md`、`.codelk/rules/domain-rules.md`、`.codelk/rules/project-rules.md`、`.codelk/settings/mcp.json`、`.codelk/local/secrets.env`、`.codelk/local/models-cache.json`、`.codelk/scripts/lint-ps.ps1`、`.codelk/skills/...`、`.codelk/agents/...`、`.codelk/commands/...`）；排除 framework 專屬的 `README.md.example`、`README-shared.md.example`、`.gitignore`、`gitignore.project.example`。
 4. 以 `templates/gitignore.project.example` 生成專案根 `.gitignore`（根錨定忽略 `/.codelk/local/`、`/.claude/`、`/.codex/`、`/.gemini/`、`dist/`），並複製 framework 根 `.gitattributes`。
 5. 複製實體機制檔：`templates/start-*.ps1.example` → 專案根 `start-*.ps1`；framework `.codelk/bin/*.ps1` → 專案 `.codelk/bin/`。
 6. 生成單一角色的 `role.json`（`"role": "project"`）。
@@ -276,7 +276,7 @@ pwsh -NoProfile -File <framework>\scripts\seed-project.ps1 -TargetDir <path> [-F
 ```text
 Target     : E:\MyProject
 Framework  : E:\Codelk\dist\framework (v0.1.0)
-Templates  : 23
+Templates  : 24
 Managed    : 7 file(s)
 Manifest   : .codelk/manifest.json (tx-20261225-ab12)
 Render     : OK
@@ -701,7 +701,7 @@ pwsh -NoProfile -File <framework>\scripts\optional\install-global.ps1 -Uninstall
 | `.codelk/bin/sync-models.ps1` | — | `-TimeoutSec`、`-OllamaTimeoutSec`、`-SkipOllama`、`-IncludeOllama`、`-LockHeld`（父腳本用） |
 | `start-claude.ps1`／`start-codex.ps1`／`start-gemini.ps1` | — | 其餘參數原樣轉發給 CLI |
 | `start-vs-code.ps1` | — | `-CleanupPid`、`-CleanupStart`（背景守望專用） |
-| `.codelk/scripts/lint-ps.ps1`（母版；project 亦隨 `.codelk/**` 帶走） | — | `-Root` |
+| `.codelk/scripts/lint-ps.ps1`（母版；project 亦隨 `.codelk/**` 帶走；framework 模板 `templates/framework/.codelk/scripts/lint-ps.ps1.example` 讓新播種專案內建） | — | `-Root` |
 
 ### 檔案位置速查
 

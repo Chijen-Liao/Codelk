@@ -57,8 +57,8 @@ pwsh -NoProfile -File scripts/export-role.ps1 -Role framework
 ```text
 Role      : framework
 Output    : E:\Codelk\dist\framework
-Copied    : 40 file(s) (+ role.json)
-Skipped   : 80 source file(s)
+Copied    : 46 file(s) (+ role.json)
+Skipped   : 37 source file(s)
 RootMaps  : 2 file(s)
 Audit     : PASS
 ```
@@ -90,7 +90,7 @@ pwsh -NoProfile -File dist/framework/scripts/seed-project.ps1 -TargetDir E:\MyPr
 ```text
 Target     : E:\MyProject
 Framework  : E:\Codelk\dist\framework (v0.1.0)
-Templates  : 23
+Templates  : 24
 Managed    : 7 file(s)
 Manifest   : .codelk/manifest.json (tx-20261225-ab12)
 Render     : OK

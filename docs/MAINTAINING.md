@@ -54,6 +54,7 @@
 |---|---|---|
 | `start-*.ps1`（根目錄 4 支） | `templates/framework/start-*.ps1.example` | 根目錄給 project profile；`.example` 給 `seed-project` 落成新專案 |
 | `.codelk/rules/*.md`（`file-naming.md`、`git-tag-policy.md`、`powershell-standards.md`） | `templates/framework/.codelk/rules/*.md.example` | 母版／framework／shared 的規則；`.example` 隨播種落至新專案 |
+| `.codelk/scripts/lint-ps.ps1` | `templates/framework/.codelk/scripts/lint-ps.ps1.example` | 母版的靜態檢查器；`.example` 隨播種落至新專案 |
 | `docs/project/USER-GUIDE.md` | `templates/framework/docs/USER-GUIDE.md.example` | 派生 project 用的版本／播種時的版本（目前內容相同，改動時一起改） |
 | `AGENTS.md` | `templates/framework/AGENTS.md.example` | 母版入口（受控區塊為占位）／新專案範本 |
 
@@ -62,6 +63,7 @@
 ### 步驟 3：修改
 
 - 依 `.codelk/rules/powershell-standards.md` 寫 `.ps1`／`.ps1.example`（UTF-8 with BOM + LF、`#Requires -Version 5.1`、禁用 `Get-Content`／`Set-Content`／`Out-File`、外部檔 UTF-8 無 BOM、`-LiteralPath`、CLI shim 規則）。
+- 改了 `.codelk/scripts/lint-ps.ps1` 時，同步 `templates/framework/.codelk/scripts/lint-ps.ps1.example`（新專案內建的是這份）。
 - 依 `.codelk/rules/file-naming.md` 命名新文件：入口文件全大寫＝人讀；全小寫 kebab-case＝代理讀；`AGENTS.md`／`CLAUDE.md`／`GEMINI.md`／`SKILL.md` 例外維持全大寫。
 - 發版前依 `.codelk/rules/git-tag-policy.md`：只在發佈版本時打 annotated tag（`vX.Y.Z`），日常變更留在 `[Unreleased]`。
 - **規範的 canonical 與落點**：`powershell-standards.md`、`file-naming.md`、`git-tag-policy.md` 等「每次任務必讀」的短規範放 `.codelk/rules/`（`apply-settings` 會自動索引），並同步 `templates/framework/.codelk/rules/*.example`；`seed-project` 會把模板建立的 `.codelk/settings/mcp.json`、`.codelk/rules/file-naming.md`、`.codelk/rules/git-tag-policy.md`、`.codelk/rules/powershell-standards.md` 記入 `manifest.shared.hashes`，首次 `sync-shared` 不會誤報 `Untracked Collision`。
@@ -153,7 +155,7 @@ git push origin vX.Y.Z      # 若建立了 tag
 
 ## 已知缺口（待決）
 
-- **播種出的專案不含 `.codelk/scripts/lint-ps.ps1`**：`seed-project.ps1` 只複製 `templates/framework/`；`lint-ps.ps1` 在母版根層（`.codelk/scripts/` 屬 project），不會隨播種自動帶入。`AGENTS.md.example` 的規則已改為條件式（若存在 `.codelk/scripts/lint-ps.ps1` 才要求執行），所以新專案不會被要求跑不存在的檢查；若希望新專案內建，需把它放進 `templates/framework/.codelk/scripts/`（或調整 framework 的 owns）。
+- **`.codelk/scripts/lint-ps.ps1` 已放入模板**（`templates/framework/.codelk/scripts/lint-ps.ps1.example`）：新播種專案內建 `.codelk/scripts/lint-ps.ps1`，可直接在專案根執行 `pwsh -NoProfile -File .codelk/scripts/lint-ps.ps1`。`templates/framework/.codelk/` 仍非 framework owns（framework 自己不含 `lint-ps.ps1`），改 lint 時請以母版 `.codelk/scripts/lint-ps.ps1` 為 canonical 並同步模板 `.example`。
 - **`.codelk/rules/powershell-standards.md` 已放入模板**（`templates/framework/.codelk/rules/powershell-standards.md.example`），新播種專案會內建；`seed-project` 也把它記入 `manifest.shared.hashes`。
 - **手動一致的兩份 project USER-GUIDE 已對齊**：`docs/project/USER-GUIDE.md` 與 `templates/framework/docs/USER-GUIDE.md.example` 目前內容完全相同（`diff` 無差異），兩處各自說明來源；改動時仍需一起改（見上面「重複檔」表）。
 - **母版 `AGENTS.md` 的規則索引手動維護**：因 `apply-settings.ps1` 不在母版執行，受控區塊維持占位；這是設計取捨，不要嘗試繞過母版防護。

@@ -88,7 +88,8 @@ pwsh -NoProfile -File <framework>\scripts\sync-shared.ps1 -ProjectDir <本專案
 |---|---|
 | `start-*.ps1` | 四支隔離啟動器（framework 管理） |
 | `.codelk/bin/` | `codelk-common.ps1`、`apply-settings.ps1`、`sync-models.ps1`（framework 管理） |
-| `.codelk/rules/`、`roles/`、`skills/` | 治理資產（`rules/` 為每次任務必讀的強制規範，例如 `file-naming.md`、`git-tag-policy.md`；共用部分由 shared 同步） |
+| `.codelk/rules/`、`roles/`、`skills/` | 治理資產（`rules/` 為每次任務必讀的強制規範，例如 `file-naming.md`、`git-tag-policy.md`、`powershell-standards.md`；共用部分由 shared 同步） |
+| `.codelk/scripts/` | 代理用腳本（`lint-ps.ps1`；新播種專案已內建） |
 | `.codelk/docs/` | 給代理按需查閱的長文契約（小寫 kebab-case） |
 | `.codelk/settings/mcp.json` | MCP 定義（工具中立） |
 | `.codelk/manifest.json` | 受管檔來源／版本／Hash（入庫） |

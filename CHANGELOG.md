@@ -23,7 +23,8 @@
 - **`templates/framework/AGENTS.md.example` 規則條件化**：新播種專案若尚無 `.codelk/rules/powershell-standards.md` 或 `.codelk/scripts/lint-ps.ps1`（需 `sync-shared` 或額外帶入才有），不再指向不存在的檔。
 - **規則與長文契約分流**：`file-naming.md`、`git-tag-policy.md` 移至 `.codelk/rules/`（每次任務由 `apply-settings` 自動索引）；`.codelk/docs/` 保留給按需查閱的長文契約。
 - **framework profile 補齊代理規則入口**：`role.json` 的 framework owns 新增 `.codelk/rules/**`、`AGENTS.md`、`CLAUDE.md`、`GEMINI.md`；framework 派生倉庫現在也有規則索引。
-- **seed 不再與 shared 衝突**：`seed-project.ps1` 將模板建立的共享檔（`.codelk/settings/mcp.json`、`.codelk/rules/file-naming.md`、`.codelk/rules/git-tag-policy.md`）記入 `manifest.shared.hashes`；`sync-shared.ps1`／`sync-framework.ps1` 的 `Untracked Collision` 改為僅在本地未追蹤同名檔「內容不同」時才報（相同則直接 adopt）。
+- **seed 不再與 shared 衝突**：`seed-project.ps1` 將模板建立的共享檔（`.codelk/settings/mcp.json`、`.codelk/rules/file-naming.md`、`.codelk/rules/git-tag-policy.md`、`.codelk/rules/powershell-standards.md`）記入 `manifest.shared.hashes`；`sync-shared.ps1`／`sync-framework.ps1` 的 `Untracked Collision` 改為僅在本地未追蹤同名檔「內容不同」時才報（相同則直接 adopt）。
+- **模板補齊共用規則與 lint**：`templates/framework/.codelk/rules/` 新增 `powershell-standards.md.example`；`templates/framework/.codelk/scripts/lint-ps.ps1.example` 讓新播種專案內建 `.codelk/scripts/lint-ps.ps1`（可直接執行）；`docs/MANUAL.md`、`docs/framework/USER-GUIDE.md`、`docs/project/USER-GUIDE.md`、`docs/GETTING-STARTED.md`、`docs/MAINTAINING.md`、`STRUCTURE.md` 的模板清單與範例計數同步更新。
 
 ## [0.1.0] - 2026-12-25
 
