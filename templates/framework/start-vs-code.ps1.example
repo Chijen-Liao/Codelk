@@ -9,8 +9,9 @@
     1. 取得 .codelk/local/.sync.lock；清理陳舊 activeSessions；驗校渲染產物
        （不符且無活躍會話 → 以 -LockHeld 呼叫 apply-settings.ps1 重建；有活躍會話 → 中止）
     2. 載入 .codelk/local/secrets.env（secrets 覆蓋 process env）並設定隔離變數
-    3. 既有進程檢查：預設模式偵測既存 Code 進程即拒絕（後續視窗會繼承第一個主進程的環境）。
-       -IsolatedProfile／-UserDataDir 模式改為只擋「本專案已有活躍 vs-code 會話」與
+    3. 既有進程檢查：預設模式偵測既存 Code 進程時，互動式環境會詢問是否改用隔離實例
+       （-IsolatedProfile）；非互動環境（或 -NoPrompt）直接拒絕。本專案已有活躍 vs-code 會話時不詢問、直接拒絕。
+       -IsolatedProfile／-UserDataDir 模式只擋「本專案已有活躍 vs-code 會話」與
        「同一個 user-data-dir 已被使用」，並以 --user-data-dir 啟動獨立實例，可與其他 VS Code 同時開
     4. 以 CreateProcessW + DETACHED_PROCESS 啟動 Code.exe（環境變數繼承自本腳本）
     5. 將 Code.exe PID 登錄 activeSessions 後釋放鎖；本腳本結束即離開終端
@@ -24,12 +25,15 @@
   使用專案內的 <專案根>/.codelk/local/vscode-user-data 作為 --user-data-dir，啟動獨立 VS Code 實例。
 .PARAMETER UserDataDir
   指定 --user-data-dir（相對路徑以專案根為基準）；與 -IsolatedProfile 不可同時指定。
+.PARAMETER NoPrompt
+  偵測到既存 VS Code 進程時不詢問、直接拒絕（供非互動流程明確略過提示）。
 #>
 param(
     [int]$CleanupPid = 0,
     [string]$CleanupStart = '',
     [switch]$IsolatedProfile,
-    [string]$UserDataDir = ''
+    [string]$UserDataDir = '',
+    [switch]$NoPrompt
 )
 
 Set-StrictMode -Version Latest
@@ -249,12 +253,41 @@ try {
     $state = Read-RenderState
 
     # 既有進程檢查
-    # - 預設模式：任何既存 Code 進程都拒絕（後續視窗會繼承第一個主進程的環境，隔離失效）
+    # - 預設模式：任何既存 Code 進程都會拒絕（後續視窗會繼承第一個主進程的環境，隔離失效）；
+    #   互動式環境詢問是否改用隔離實例（Y 即切換）；非互動環境或 -NoPrompt 直接拒絕
     # - 隔離實例模式：只擋本專案既有會話與同一個 user-data-dir 的被佔用，可與其他 VS Code 同時開
     $profileDir = Resolve-ProfileDir -Root $script:Root -UseIsolatedProfile:$IsolatedProfile -CustomDir $UserDataDir
     $isolated = (-not [string]::IsNullOrEmpty($profileDir))
+    $ownSessions = @($liveSessions | Where-Object { [string](Get-Prop -Object $_ -Name 'tool') -eq $script:ToolName })
+    if (-not $isolated) {
+        $running = @(Get-Process -Name 'Code' -ErrorAction SilentlyContinue)
+        if ($running.Count -gt 0) {
+            if ($ownSessions.Count -gt 0) {
+                $ids = @($ownSessions | ForEach-Object { Get-Prop -Object $_ -Name 'pid' }) -join ', '
+                Exit-CodelkLock
+                Stop-Launch ('本專案已有活躍 VS Code 會話（PIDs: {0}）；請先關閉該視窗再執行本腳本。' -f $ids)
+            }
+            $processIds = ($running.Id | Sort-Object) -join ', '
+            $useIsolated = $false
+            if (-not $NoPrompt -and -not [Console]::IsInputRedirected) {
+                Write-Host ('偵測到既有 VS Code 進程（PIDs: {0}）。' -f $processIds) -ForegroundColor Yellow
+                $answer = Read-Host '要改用隔離實例（-IsolatedProfile）開啟嗎？[Y/n]'
+                if ([string]::IsNullOrWhiteSpace($answer)) {
+                    $useIsolated = $true
+                } elseif ($answer.Trim() -match '^(y|yes)$') {
+                    $useIsolated = $true
+                }
+            }
+            if ($useIsolated) {
+                $profileDir = Resolve-ProfileDir -Root $script:Root -UseIsolatedProfile:$true -CustomDir ''
+                $isolated = $true
+            } else {
+                Exit-CodelkLock
+                Stop-Launch ('偵測到既存 VS Code 進程（PIDs: {0}）；請先完全結束 VS Code 再執行本腳本（或改用 -IsolatedProfile／-UserDataDir 開啟獨立實例）。' -f $processIds)
+            }
+        }
+    }
     if ($isolated) {
-        $ownSessions = @($liveSessions | Where-Object { [string](Get-Prop -Object $_ -Name 'tool') -eq $script:ToolName })
         if ($ownSessions.Count -gt 0) {
             $ids = @($ownSessions | ForEach-Object { Get-Prop -Object $_ -Name 'pid' }) -join ', '
             Exit-CodelkLock
@@ -263,13 +296,6 @@ try {
         if (Test-UserDataDirInUse -ProfileDir $profileDir) {
             Exit-CodelkLock
             Stop-Launch ('指定的 user-data-dir 已被其他 VS Code 實例使用（{0}）；請先關閉該實例或改用不同的目錄。' -f $profileDir)
-        }
-    } else {
-        $running = @(Get-Process -Name 'Code' -ErrorAction SilentlyContinue)
-        if ($running.Count -gt 0) {
-            $processIds = ($running.Id | Sort-Object) -join ', '
-            Exit-CodelkLock
-            Stop-Launch ('偵測到既存 VS Code 進程（PIDs: {0}）；請先完全結束 VS Code 再執行本腳本（或改用 -IsolatedProfile／-UserDataDir 開啟獨立實例）。' -f $processIds)
         }
     }
 

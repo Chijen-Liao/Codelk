@@ -98,7 +98,8 @@ Codelk/
 │   ├── bin/                             # 【框架所有】框架腳本（framework profile 直接 owns 實體）
 │   │   ├── codelk-common.ps1            #   共用函式庫（鎖、狀態、Hash、原子寫入、會話）
 │   │   ├── apply-settings.ps1           #   渲染 MCP 設定與 AGENTS.md 受控區塊（含鎖與會話檢查）
-│   │   └── sync-models.ps1              #   更新 .codelk/local/models-cache.json（不寫其他檔）
+│   │   ├── sync-models.ps1              #   更新 .codelk/local/models-cache.json（不寫其他檔）
+│   │   └── new-launcher-shortcuts.ps1   #   生成五支啟動器捷徑（start-*.lnk；本機產物、不入庫）
 │   └── local/                           # 【.gitignore / 本機私密】
 │       └── backup/                      #   同步前備份
 │
@@ -122,7 +123,7 @@ Codelk/
 | `VERSION`、`framework.json`（僅 framework） | framework、shared |
 | `scripts/{seed-project,sync-framework,sync-shared,migrate-v02}.ps1`、`scripts/optional/` | framework |
 | `templates/framework/`、`docs/framework/`（含 `USER-GUIDE.md`） | framework |
-| `.codelk/bin/**`（`codelk-common.ps1`、`apply-settings.ps1`、`sync-models.ps1`） | framework（實體檔；同步由 `sync-framework.ps1` 維護） |
+| `.codelk/bin/**`（`codelk-common.ps1`、`apply-settings.ps1`、`sync-models.ps1`、`new-launcher-shortcuts.ps1`） | framework（實體檔；同步由 `sync-framework.ps1` 維護） |
 | `.codelk/{rules,roles,skills}/**`、`.codelk/settings/mcp.json`、`CLAUDE.md` | shared（project 亦可用同名目錄）；`AGENTS.md`／`GEMINI.md`／`CLAUDE.md` 與 `.codelk/rules/**` 亦同時屬 framework（改 `.ps1` 時的規則入口） |
 | `src/`、`tests/`、`scripts/`、`config/`、`assets/`、`docs/project/`（含 `USER-GUIDE.md`）、`plans/`、`data/`、`output/`、`reports/`、`templates/project/`、`.codelk/**`、`.claude/`、`.codex/`、`.gemini/`、`start-*.ps1`、`AGENTS.md`、`GEMINI.md` | project |
 | `scripts/export-role.ps1` | 僅母版（三 profile 均 excludes） |

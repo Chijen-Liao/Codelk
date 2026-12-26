@@ -98,6 +98,8 @@ pwsh -NoProfile -File start-vs-code.ps1 -IsolatedProfile
 
 啟動器會自動驗校渲染產物、載入 `secrets.env` 並設定隔離環境變數；額外傳給腳本的參數會原樣轉發給 CLI（例如 `pwsh -NoProfile -File start-claude.ps1 -p "hello"`）。
 
+`seed-project.ps1` 也會在專案根目錄生成五支 Windows 捷徑（`start-claude.lnk`、`start-codex.lnk`、`start-gemini.lnk`、`start-vs-code.lnk`、`start-vs-code-isolated.lnk`），雙擊即可啟動，不必手動開 PowerShell；見第 6 節「啟動器捷徑」。
+
 ### 步驟 5：日常維護三件事
 
 ```powershell
@@ -151,7 +153,7 @@ pwsh -NoProfile -File <framework>\scripts\sync-shared.ps1 -ProjectDir <project> 
 ```text
 .codelk/
 ├── manifest.json        # 受管檔來源、版本、Hash（seed / sync 維護）
-├── bin/                 # 【framework 管理】codelk-common.ps1、apply-settings.ps1、sync-models.ps1
+├── bin/                 # 【framework 管理】codelk-common.ps1、apply-settings.ps1、sync-models.ps1、new-launcher-shortcuts.ps1
 ├── rules/               # 每次任務必讀的強制規範（*.md；apply-settings 掃描根層級）
 ├── roles/               # 角色規範
 ├── skills/              # 技能（<name>/SKILL.md）
@@ -262,6 +264,7 @@ pwsh -NoProfile -File <framework>\scripts\seed-project.ps1 -TargetDir <path> [-F
 | `-TargetDir` | 是 | 目標專案目錄 |
 | `-FrameworkDir` | 否 | framework 倉庫根；預設為本腳本 `scripts/` 的上一層 |
 | `-Force` | 否 | 目標目錄已存在且非空時清空重建 |
+| `-NoShortcuts` | 否 | 略過啟動器捷徑（`start-*.lnk`）生成 |
 
 ### 做了什麼
 
@@ -269,10 +272,11 @@ pwsh -NoProfile -File <framework>\scripts\seed-project.ps1 -TargetDir <path> [-F
 2. 建立標準骨架目錄（`src`、`tests`、`scripts`、`config`、`assets`、`docs`、`plans`、`data/raw`、`data/processed`、`output`、`reports`、`templates` 與 `.codelk/*`）並在各目錄放 `.gitkeep`。
 3. 鏡像 framework `templates/`：剝除 `.example` 後落至專案（`.claude/settings.json`、`.codex/config.toml`、`.gemini/settings.json`、`AGENTS.md`、`CLAUDE.md`、`GEMINI.md`、`docs/USER-GUIDE.md`、`.codelk/rules/file-naming.md`、`.codelk/rules/git-tag-policy.md`、`.codelk/rules/powershell-standards.md`、`.codelk/rules/domain-rules.md`、`.codelk/rules/project-rules.md`、`.codelk/settings/mcp.json`、`.codelk/local/secrets.env`、`.codelk/local/models-cache.json`、`.codelk/scripts/lint-ps.ps1`、`.codelk/skills/...`、`.codelk/agents/...`、`.codelk/commands/...`）；排除 framework 專屬的 `README.md.example`、`README-shared.md.example`、`.gitignore`、`gitignore.project.example`。
 4. 以 `templates/gitignore.project.example` 生成專案根 `.gitignore`（根錨定忽略 `/.codelk/local/`、`/.claude/`、`/.codex/`、`/.gemini/`、`dist/`），並複製 framework 根 `.gitattributes`。
-5. 複製實體機制檔：`templates/start-*.ps1.example` → 專案根 `start-*.ps1`；framework `.codelk/bin/*.ps1` → 專案 `.codelk/bin/`。
+5. 複製實體機制檔：`templates/start-*.ps1.example` → 專案根 `start-*.ps1`；framework `.codelk/bin/*.ps1` → 專案 `.codelk/bin/`（含 `new-launcher-shortcuts.ps1`）。
 6. 生成單一角色的 `role.json`（`"role": "project"`）。
-7. 生成 `.codelk/manifest.json`：`framework` 區塊記錄 7 個受管檔 SHA-256（4 支 `start-*.ps1` + 3 支 `.codelk/bin/*.ps1`）；`shared` 區塊記錄模板建立的共享檔（`.codelk/settings/mcp.json`、`.codelk/rules/file-naming.md`、`.codelk/rules/git-tag-policy.md`、`.codelk/rules/powershell-standards.md`）的 SHA-256，避免首次 `sync-shared` 誤報 `Untracked Collision`。
+7. 生成 `.codelk/manifest.json`：`framework` 區塊記錄 8 個受管檔 SHA-256（4 支 `start-*.ps1` + 4 支 `.codelk/bin/*.ps1`）；`shared` 區塊記錄模板建立的共享檔（`.codelk/settings/mcp.json`、`.codelk/rules/file-naming.md`、`.codelk/rules/git-tag-policy.md`、`.codelk/rules/powershell-standards.md`）的 SHA-256，避免首次 `sync-shared` 誤報 `Untracked Collision`。
 8. 取鎖並以 `-LockHeld` 呼叫 `.codelk/bin/apply-settings.ps1` 完成首次渲染（寫入 `AGENTS.md` 受控區塊、三工具 MCP 設定、`render-state.json`）。
+9. 呼叫 `.codelk/bin/new-launcher-shortcuts.ps1 -Quiet` 生成五支啟動器捷徑（`start-claude.lnk`、`start-codex.lnk`、`start-gemini.lnk`、`start-vs-code.lnk`、`start-vs-code-isolated.lnk`）；`-NoShortcuts` 可略過（輸出 `Shortcuts  : skipped`）。捷徑生成失敗只印黃色警告、不影響播種結果。
 
 ### 輸出範例
 
@@ -280,9 +284,10 @@ pwsh -NoProfile -File <framework>\scripts\seed-project.ps1 -TargetDir <path> [-F
 Target     : E:\MyProject
 Framework  : E:\Codelk\dist\framework (v0.1.0)
 Templates  : 24
-Managed    : 7 file(s)
+Managed    : 8 file(s)
 Manifest   : .codelk/manifest.json (tx-20261225-ab12)
 Render     : OK
+Shortcuts  : 5 file(s)
 ```
 
 > 播種後的專案是**獨立目錄**，可自行 `git init`。之後 framework／shared 更新時，由 framework 倉庫的同步器推送（見第 8 節）。
@@ -295,7 +300,7 @@ Render     : OK
 |---|---|---|
 | 上游 | 母版（快照裁切） | framework 倉庫（`role = framework`） |
 | `role.json` 的 `name` | `Codelk` | `Codelk-Project` |
-| `.codelk/manifest.json` | 沒有 | 有（framework 區塊 7 個受管檔 SHA-256） |
+| `.codelk/manifest.json` | 沒有 | 有（framework 區塊 8 個受管檔 SHA-256） |
 | `.codelk/local/`（含 `secrets.env` 範本） | 沒有 | 有 |
 | `.claude/`／`.codex/`／`.gemini/` 初始殼 | 沒有 | 有 |
 | `AGENTS.md` 受控區塊 | 未渲染的占位註解 | 已首次渲染 |
@@ -368,12 +373,13 @@ Render     : OK
 | Claude Code | `claude` | `CLAUDE_CONFIG_DIR=<專案>/.claude` | — | 隔離設定落 `/.claude/`（`.claude/.claude.json`、`.claude/settings.json`） |
 | Codex CLI | `codex` | `CODEX_HOME=<專案>/.codex` | `--no-daemon`；另由 `secrets.env` 產生非機密 `-c` 參數：`model`、`model_provider="codelk"`、`[model_providers.codelk]`（`base_url`、`env_key="CODELK_API_KEY"`、`wire_api="responses"`）與 `projects."<專案根>".trust_level="trusted"` | 設定落 `/.codex/config.toml`。金鑰只由行程環境變數提供（`CODELK_API_KEY`）；`CODEX_MODEL`（或 `OPENAI_MODEL`）、`OPENAI_BASE_URL` 未設時不注入對應參數 |
 | Gemini CLI | `gemini` | `GEMINI_CLI_HOME=<專案根>`；另設 `GEMINI_CLI_TRUST_WORKSPACE=true`，且 `GEMINI_API_KEY` 有值時設 `GEMINI_CLI_AUTH_OVERRIDE=gemini-api-key` | — | 設定落 `/.gemini/`（`settings.json`、`.env`）；輪詢 `Win32_Process` 追蹤實際子 `node.exe` PID。`GOOGLE_GEMINI_BASE_URL`、`GEMINI_API_KEY`、`GEMINI_MODEL` 全部由 process env 注入 |
-| VS Code | `code`／`Code.exe` | `CLAUDE_CONFIG_DIR`、`CODEX_HOME`、`GEMINI_CLI_HOME`、`GEMINI_CLI_TRUST_WORKSPACE` 設定，且 `GEMINI_API_KEY` 有值時設 `GEMINI_CLI_AUTH_OVERRIDE`；另設 `ELECTRON_NO_ATTACH_CONSOLE=1` | `-IsolatedProfile`、`-UserDataDir <dir>`（皆選用） | 預設：既有 `Code` 進程即拒絕，以 `CreateProcessW + DETACHED_PROCESS` 開啟專案根；隔離實例：以 `--user-data-dir` 開啟獨立實例，可與其他 VS Code 同時開；背景守望程序在 Code 結束後清理會話 |
+| VS Code | `code`／`Code.exe` | `CLAUDE_CONFIG_DIR`、`CODEX_HOME`、`GEMINI_CLI_HOME`、`GEMINI_CLI_TRUST_WORKSPACE` 設定，且 `GEMINI_API_KEY` 有值時設 `GEMINI_CLI_AUTH_OVERRIDE`；另設 `ELECTRON_NO_ATTACH_CONSOLE=1` | `-IsolatedProfile`、`-UserDataDir <dir>`、`-NoPrompt`（皆選用） | 預設：既有 `Code` 進程時互動式詢問是否改用隔離實例（Y 即切換；非互動或 `-NoPrompt` 直接拒絕），以 `CreateProcessW + DETACHED_PROCESS` 開啟專案根；隔離實例：以 `--user-data-dir` 開啟獨立實例，可與其他 VS Code 同時開；背景守望程序在 Code 結束後清理會話 |
 
 - 參數轉發：啟動器把 `-File` 之後的所有參數原樣傳給 CLI（例：`pwsh -NoProfile -File start-claude.ps1 -p "hello"`）。
 - `start-vs-code.ps1` 的 `-CleanupPid`／`-CleanupStart` 是背景守望程序專用，使用者不需傳入。
 - **VS Code 啟動輸出**：以 `CreateProcessW + DETACHED_PROCESS` 啟動並設 `ELECTRON_NO_ATTACH_CONSOLE=1`（避免 Electron 主行程把 `[main …]` log 印回啟動者終端）；成功時終端只會印出 `VS Code 已啟動（isolated, pid N）。` 一行。**勿在啟動前呼叫 `FreeConsole()`**：會使主控台 stdout 控制代碼失效，導致成功訊息被吞掉。
-- **為什麼預設模式要單一主進程**：新視窗會繼承第一個 Code 主進程的環境，若已有 Code 在跑，隔離環境變數不會生效，所以啟動器直接拒絕並列出既存 PID。
+- **為什麼預設模式要單一主進程**：新視窗會繼承第一個 Code 主進程的環境，若已有 Code 在跑，隔離環境變數不會生效，所以預設模式會擋下並列出既存 PID。
+- **既有 VS Code 進程時的互動詢問（預設模式）**：偵測到既存 `Code` 進程且本專案沒有活躍 `vs-code` 會話時，若為互動式主控台（`[Console]::IsInputRedirected` 為 false）且未指定 `-NoPrompt`，會印出 `偵測到既有 VS Code 進程（PIDs: ...）。` 並詢問 `要改用隔離實例（-IsolatedProfile）開啟嗎？[Y/n]`。答 `Y`／`yes`／直接 Enter → 改用 `-IsolatedProfile` 的路徑啟動（與其他 VS Code 並存）；答其他 → 照舊拒絕（exit 1）。非互動環境（被腳本／代理呼叫、管線輸入）或指定 `-NoPrompt` 時不詢問、直接拒絕。本專案已有活躍 `vs-code` 會話時不詢問（直接拒絕，因為同一專案的隔離實例也只能開一個）。
 - **隔離實例模式（`-IsolatedProfile`／`-UserDataDir`）**：以 `--user-data-dir` 啟動獨立的 VS Code 主進程，環境變數（`secrets.env` 與隔離變數）只屬於該實例，因此可與其他 VS Code（例如共用 `%APPDATA%\Code` 的日常實例、其他專案的實例）同時開，互不影響。
   - `-IsolatedProfile`：固定使用 `<專案根>/.codelk/local/vscode-user-data`（位於不入庫的 `.codelk/local/`）。
   - `-UserDataDir <dir>`：自訂目錄；相對路徑以專案根為基準。與 `-IsolatedProfile` 不可同時指定。
@@ -383,6 +389,23 @@ Render     : OK
   - 適合場景：在專案資料夾下由啟動器開啟，讓該工作區的 VS Code 與整合終端拿到啟動器才有的金鑰與隔離環境，而不受其他已開啟 VS Code 影響。
 - 隔離設定目錄（`.claude/`、`.codex/`、`.gemini/`）由 `apply-settings.ps1` 與工具執行期寫入，**不入庫**（`.gitignore` 根錨定忽略）。
 - **CLI 解析（Windows Shim 防呆）**：啟動器以 `Get-Command -Name @("$Name.exe", "$Name.cmd") -CommandType Application` 依序解析實體執行檔與批次檔（npm 全域工具如 `gemini` 會同時產生 `.cmd` 與 `.ps1`，裸名稱查詢會優先回傳 `.ps1`，直接交給 `Start-Process` 會觸發 `Win32 錯誤 193`）。若只有 `.ps1` 墊片，則改以目前 PowerShell 執行檔 `-NoProfile -File <shim>` 啟動。`start-vs-code.ps1` 的 `Find-CodeExe` 同樣顯式查詢 `code.cmd`／`code.exe` 後再推導 `Code.exe`。
+
+### 啟動器捷徑（start-*.lnk）
+
+**位置**：專案根目錄。由 `.codelk/bin/new-launcher-shortcuts.ps1` 生成（`seed-project.ps1` 播種時預設呼叫；`-NoShortcuts` 可略過），雙擊即可啟動，不必手動開 PowerShell 執行 `.ps1`：
+
+| 捷徑 | 執行 | 說明 |
+|---|---|---|
+| `start-claude.lnk` | `start-claude.ps1` | 開新終端分頁啟動 Claude Code |
+| `start-codex.lnk` | `start-codex.ps1` | 開新終端分頁啟動 Codex CLI |
+| `start-gemini.lnk` | `start-gemini.ps1` | 開新終端分頁啟動 Gemini CLI |
+| `start-vs-code.lnk` | `start-vs-code.ps1` | 既有 VS Code 時詢問是否改用隔離實例 |
+| `start-vs-code-isolated.lnk` | `start-vs-code.ps1 -IsolatedProfile` | 直接以隔離實例開啟，不詢問 |
+
+- 執行方式：優先 `wt.exe -w 0 new-tab -d "<專案根>" cmd /c "set POWERSHELL_UPDATECHECK=Off&& pwsh -NoProfile -File \"<專案根>\start-*.ps1\" [參數] || pause"`（與 Codelk-Lattice 相同寫法；`|| pause` 讓失敗訊息留在分頁上）。找不到 `wt.exe` 時退回以 `pwsh.exe`／`powershell.exe` 開新主控台視窗（`TargetPath` = PowerShell 執行檔，`Arguments` = `-NoProfile -File "<腳本>" [參數]`）。
+- **本機產物、不入庫**：`.lnk` 內含絕對路徑，專案 `.gitignore` 已忽略 `*.lnk`。搬移專案目錄或更換機器後重跑 `pwsh -NoProfile -File .codelk/bin/new-launcher-shortcuts.ps1` 重建；既有捷徑會安全覆寫（`-Force` 安靜覆寫、`-Quiet` 不輸出）。
+- 生成器只接受 `role = project` 的專案根（母版／framework／shared 會拒絕）；找不到某支 `start-*.ps1` 時略過該捷徑並印警告。
+- 捷徑不進版控，因此不會由 `sync-framework.ps1` 推送；既有專案拿到生成器後自行執行一次即可（`sync-framework.ps1` 會推送 `.codelk/bin/new-launcher-shortcuts.ps1`）。
 
 ---
 
@@ -674,8 +697,9 @@ pwsh -NoProfile -File <framework>\scripts\optional\install-global.ps1 -Uninstall
 | `找不到 CLI 指令：<tool>` | CLI 不在 PATH | 安裝並確認 `claude`／`codex`／`gemini`／`code` 可在終端直接執行 |
 | `Win32 錯誤 193（%1 不是有效的 Win32 應用程式）` | 把 PowerShell 墊片（`.ps1`）當成可執行檔直接交給 `Start-Process` | 啟動器已以 `.exe`／`.cmd` 優先解析並對 `.ps1` 改走 `PowerShell -NoProfile -File`；自訂腳本請遵守 `.codelk/rules/powershell-standards.md` §6 |
 | `找不到 VS Code（code 指令或 Code.exe）` | `code` 不在 PATH | 在 VS Code 執行「Shell Command: Install 'code' command in PATH」 |
-| `偵測到既存 VS Code 進程（PIDs: ...）` | 已開著 VS Code；預設模式下隔離環境變數會被既有主進程繼承 | 完全結束所有 VS Code 視窗後再跑 `start-vs-code.ps1`；或改用 `start-vs-code.ps1 -IsolatedProfile`（或 `-UserDataDir <dir>`）開啟獨立實例 |
-| `本專案已有活躍 VS Code 會話（PIDs: ...）` | 隔離實例模式下，本專案先前由啟動器開啟的視窗仍在執行 | 先關閉該視窗（背景守望程序會清除會話記錄）再重跑；不要同時開兩個同一專案的隔離實例 |
+| `偵測到既存 VS Code 進程（PIDs: ...）` | 已開著 VS Code；預設模式下隔離環境變數會被既有主進程繼承（互動式環境會詢問是否改用隔離實例） | 答 `Y` 改用隔離實例；或完全結束所有 VS Code 視窗後重跑；或直接改用 `start-vs-code.ps1 -IsolatedProfile`（或 `-UserDataDir <dir>`）開啟獨立實例 |
+| `要改用隔離實例（-IsolatedProfile）開啟嗎？[Y/n]` | 偵測到既有 VS Code 進程的互動式詢問 | 答 `Y`／Enter 以隔離實例開啟；答 `n` 拒絕（exit 1）；非互動環境不會出現此提示（自動拒絕） |
+| `本專案已有活躍 VS Code 會話（PIDs: ...）` | 本專案先前由啟動器開啟的視窗仍在執行（隔離實例模式，或預設模式遇到既有 Code 進程時） | 先關閉該視窗（背景守望程序會清除會話記錄）再重跑；不要同時開兩個同一專案的隔離實例 |
 | `指定的 user-data-dir 已被其他 VS Code 實例使用（<dir>）` | 該 `--user-data-dir` 已被其他 `Code.exe` 主進程占用 | 關閉使用該目錄的實例，或改用 `-UserDataDir` 指定不同目錄 |
 | 跑完 `start-vs-code.ps1` 後終端出現大量 `[main …]`／`update#setState` log | 舊版啟動器未設 `ELECTRON_NO_ATTACH_CONSOLE=1`，Electron 主行程 `AttachConsole(-1)` 附著到啟動者主控台 | 同步最新 `start-vs-code.ps1`（`sync-framework.ps1 -Force start-vs-code.ps1`）；新版會設 `ELECTRON_NO_ATTACH_CONSOLE=1` |
 | 跑完 `start-vs-code.ps1` 未看到「VS Code 已啟動（isolated, pid N）」 | 舊版啟動器在啟動前呼叫 `FreeConsole()`，使 stdout 控制代碼失效 | 同步最新 `start-vs-code.ps1`；新版已移除 `FreeConsole()` |
@@ -704,15 +728,16 @@ pwsh -NoProfile -File <framework>\scripts\optional\install-global.ps1 -Uninstall
 | 腳本 | 必要參數 | 常用參數 |
 |---|---|---|
 | `scripts/export-role.ps1` | `-Role <framework\|shared\|project>` | `-OutDir`、`-Force` |
-| `scripts/seed-project.ps1` | `-TargetDir` | `-FrameworkDir`、`-Force` |
+| `scripts/seed-project.ps1` | `-TargetDir` | `-FrameworkDir`、`-Force`、`-NoShortcuts` |
 | `scripts/sync-framework.ps1` | `-ProjectDir` | `-FrameworkDir`、`-Force`、`-ForceAll` |
 | `scripts/sync-shared.ps1` | `-ProjectDir -SharedDir` | `-SourceName`、`-Force`、`-ForceAll` |
 | `scripts/migrate-v02.ps1` | `-ProjectDir` | `-FrameworkDir` |
 | `scripts/optional/install-global.ps1` | — | `-Preview`、`-Uninstall`、`-Force`、`-SkipEnvVar`、`-TargetHome`、`-SecretsPath` |
 | `.codelk/bin/apply-settings.ps1` | — | `-RefreshRulesOnly`、`-LockHeld`（父腳本用） |
 | `.codelk/bin/sync-models.ps1` | — | `-TimeoutSec`、`-OllamaTimeoutSec`、`-SkipOllama`、`-IncludeOllama`、`-LockHeld`（父腳本用） |
+| `.codelk/bin/new-launcher-shortcuts.ps1` | — | `-Force`（安靜覆寫）、`-Quiet`（不輸出） |
 | `start-claude.ps1`／`start-codex.ps1`／`start-gemini.ps1` | — | 其餘參數原樣轉發給 CLI |
-| `start-vs-code.ps1` | — | `-IsolatedProfile`、`-UserDataDir <dir>`；`-CleanupPid`、`-CleanupStart`（背景守望專用） |
+| `start-vs-code.ps1` | — | `-IsolatedProfile`、`-UserDataDir <dir>`、`-NoPrompt`；`-CleanupPid`、`-CleanupStart`（背景守望專用） |
 | `.codelk/scripts/lint-ps.ps1`（母版；project 亦隨 `.codelk/**` 帶走；framework 模板 `templates/framework/.codelk/scripts/lint-ps.ps1.example` 讓新播種專案內建） | — | `-Root` |
 
 ### 檔案位置速查
@@ -730,6 +755,7 @@ pwsh -NoProfile -File <framework>\scripts\optional\install-global.ps1 -Uninstall
 | 全域設定備份／manifest | `%USERPROFILE%\.codelk-global\` |
 | 規則檔（會被索引） | `<專案>/.codelk/rules/*.md`（僅根層級） |
 | MCP 定義 | `<專案>/.codelk/settings/mcp.json` |
+| 啟動器捷徑 | `<專案>/start-*.lnk`（本機產物、不入庫；由 `.codelk/bin/new-launcher-shortcuts.ps1` 重建） |
 | 專案 `.gitignore` 範本 | `templates/framework/gitignore.project.example` |
 
 ### 版本與相容性

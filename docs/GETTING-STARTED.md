@@ -91,13 +91,19 @@ pwsh -NoProfile -File dist/framework/scripts/seed-project.ps1 -TargetDir E:\MyPr
 Target     : E:\MyProject
 Framework  : E:\Codelk\dist\framework (v0.1.0)
 Templates  : 24
-Managed    : 7 file(s)
+Managed    : 8 file(s)
 Manifest   : .codelk/manifest.json (tx-20261225-ab12)
 Render     : OK
+Shortcuts  : 5 file(s)
 ```
 
 **驗收**：`E:\MyProject` 有 `start-*.ps1`、`.codelk/bin/`、`.codelk/manifest.json`、`role.json`
-（`"role": "project"`）、`.codelk/local/secrets.env` 與 `docs/USER-GUIDE.md`；最後一行是 `Render     : OK`。
+（`"role": "project"`）、`.codelk/local/secrets.env`、`docs/USER-GUIDE.md` 與五支啟動器捷徑
+（`start-claude.lnk`、`start-codex.lnk`、`start-gemini.lnk`、`start-vs-code.lnk`、
+`start-vs-code-isolated.lnk`）；倒數第二行是 `Render     : OK`、最後一行是 `Shortcuts  : 5 file(s)`。
+捷徑是本機產物（含絕對路徑，已被 `.gitignore` 忽略），不想生成可加 `-NoShortcuts`（最後一行變
+`Shortcuts  : skipped`）；搬移目錄或換機器後重跑
+`pwsh -NoProfile -File .codelk/bin/new-launcher-shortcuts.ps1` 重建。
 
 > **不要**改用 `export-role.ps1 -Role project` 當新專案起點。它的產出雖然也是 `role = project`，
 > 但沒有 `.codelk/manifest.json` 與 `.codelk/local/`，不能直接使用，也不能接收同步。
@@ -130,10 +136,13 @@ pwsh -NoProfile -File start-claude.ps1 -p "Reply with exactly OK"
 ```
 
 其他工具同理：`start-codex.ps1`、`start-gemini.ps1`、`start-vs-code.ps1`。
-`start-vs-code.ps1` 預設模式要求目前沒有既存 `Code` 進程，請先完全關閉 VS Code；
-若想和其他 VS Code 同時開，改用 `pwsh -NoProfile -File start-vs-code.ps1 -IsolatedProfile`
-（以 `--user-data-dir` 開獨立實例，設定檔放在 `.codelk/local/vscode-user-data`；也可用
-`-UserDataDir <dir>` 自訂目錄）。
+也可以直接雙擊專案根目錄的 `start-*.lnk` 捷徑（不必開 PowerShell）。
+
+`start-vs-code.ps1` 預設模式要求目前沒有既存 `Code` 進程；若已開著其他 VS Code，互動式環境會詢問
+`要改用隔離實例（-IsolatedProfile）開啟嗎？[Y/n]`，答 `Y` 即改以 `--user-data-dir` 開獨立實例
+（設定檔放在 `.codelk/local/vscode-user-data`）。也可直接指定
+`pwsh -NoProfile -File start-vs-code.ps1 -IsolatedProfile`（或 `-UserDataDir <dir>` 自訂目錄），
+或雙擊 `start-vs-code-isolated.lnk`。
 
 **預期**：`apply-settings.ps1` 印出 `AGENTS.md`、三工具 `MCP`、`rulesIndex`、`render` 的
 `UPDATED`／`UNCHANGED` 行與 `Mode        : full`（剛播種完應全為 `UNCHANGED`）；CLI 回覆 `OK`
@@ -142,7 +151,7 @@ pwsh -NoProfile -File start-claude.ps1 -p "Reply with exactly OK"
 ## 步驟 7：收尾與接下來
 
 - 建議在專案根目錄 `git init`；專案的 `.gitignore` 已根錨定忽略 `/.codelk/local/`、`/.claude/`、
-  `/.codex/`、`/.gemini/`。
+  `/.codex/`、`/.gemini/`，並忽略本機產物 `*.lnk`。
 - 若要把 framework 長期保留成獨立倉庫，重新派生時請用
   `pwsh -NoProfile -File scripts/export-role.ps1 -Role framework -OutDir E:\Codelk-VS`，
   把輸出放到母版之外；預設的 `dist/` 被 `.gitignore` 忽略，且 `-Force` 會清空重建。
@@ -165,7 +174,7 @@ pwsh -NoProfile -File start-claude.ps1 -p "Reply with exactly OK"
 | 做什麼 | 從母版裁切一份 project 角色的倉庫 | 用 framework 的模板組裝一個新的可執行專案 |
 | 上游 | 母版 | framework 倉庫（`role = framework`） |
 | 產出 `role.json` | `role = project`、`name = Codelk` | `role = project`、`name = Codelk-Project` |
-| `.codelk/manifest.json` | 沒有 | 有（framework 區塊 7 個受管檔的 SHA-256） |
+| `.codelk/manifest.json` | 沒有 | 有（framework 區塊 8 個受管檔的 SHA-256） |
 | `.codelk/local/` 與 `secrets.env` 範本 | 沒有 | 有（含 `secrets.env`、`models-cache.json`、`render-state.json`） |
 | `.claude/`、`.codex/`、`.gemini/` 初始殼 | 沒有（母版這三個目錄不入版控，派生不會帶走） | 有 |
 | `AGENTS.md` 受控區塊 | 仍是未渲染的占位註解 | 已由 `seed-project` 首次渲染 |

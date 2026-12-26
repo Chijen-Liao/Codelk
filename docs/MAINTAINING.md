@@ -70,6 +70,7 @@
 - 新增母版專屬文件放 `docs/` 根層（不屬任何 profile 的 owns，自然不會被帶走）；要隨派生走的放 `docs/framework/` 或 `docs/project/` 並確認 `role.json` 的 owns。
 - 改了母版 `AGENTS.md`／`templates/framework/AGENTS.md.example` 的規則索引時，兩份一起改（母版不會自動渲染）。
 - 新增或移除 `templates/framework/**` 下的檔案時要留意：`seed-project.ps1` 會把 `templates/` 全部剝 `.example` 落至新專案（排除 `README*.example`、`.gitignore`、`gitignore.project.example`）；不要把不該進新專案的檔案放進去。
+- `.codelk/bin/new-launcher-shortcuts.ps1` 是 framework 管理（由 `seed-project` 複製、`sync-framework` 推送）；改它會影響既有專案的 `.codelk/bin/` 受管檔數（目前 8 個：4 支 `start-*.ps1` + 4 支 `.codelk/bin/*.ps1`）。改 `start-vs-code.ps1` 的參數或訊息時，同步 `docs/MANUAL.md`、`docs/GETTING-STARTED.md`、`docs/project/USER-GUIDE.md` 與 `templates/framework/docs/USER-GUIDE.md.example`。
 
 ### 步驟 4：靜態檢查（改了 `.ps1`／`.ps1.example` 必做）
 
@@ -90,8 +91,9 @@ pwsh -NoProfile -File scripts/export-role.ps1 -Role framework -Force
 pwsh -NoProfile -File scripts/export-role.ps1 -Role shared -Force
 pwsh -NoProfile -File scripts/export-role.ps1 -Role project -Force
 
-# 2. 由 framework 播種到暫存目錄（應 Render : OK）
+# 2. 由 framework 播種到暫存目錄（應 Render : OK、Shortcuts : 5 file(s)）
 pwsh -NoProfile -File dist/framework/scripts/seed-project.ps1 -TargetDir dist/_verify -Force
+ls dist/_verify/start-*.lnk
 
 # 3. 驗證渲染可重跑且無變更（應全 UNCHANGED 且無黃色警告）
 pwsh -NoProfile -File dist/_verify/.codelk/bin/apply-settings.ps1
@@ -107,7 +109,7 @@ Remove-Item -LiteralPath dist/_verify -Recurse -Force
 驗收重點：
 
 - 三個 profile 都印 `Audit     : PASS`；派生結果不含 `scripts/export-role.ps1`，`role.json` 無 `profiles`／`rootMaps`。
-- 播種輸出 `Render     : OK`；`.codelk/settings/mcp.json` 為 `{ "mcpServers": {} }`，第一次 `apply-settings` 不應有任何黃色警告。
+- 播種輸出 `Render     : OK`、`Shortcuts  : 5 file(s)`（五支 `start-*.lnk` 存在且被 `git check-ignore` 忽略；`-NoShortcuts` 時為 `Shortcuts  : skipped`）；`.codelk/settings/mcp.json` 為 `{ "mcpServers": {} }`，第一次 `apply-settings` 不應有任何黃色警告。
 - 修改涉及文件連結時，檢查所有指向 `docs/MANUAL.md`、`docs/DERIVATION.md`、`docs/GETTING-STARTED.md` 的相對連結仍正確（Windows 不分大小寫，請以 git 的實際檔名為準）。
 - 若你改了 `docs/framework/USER-GUIDE.md`／`docs/project/USER-GUIDE.md`，請一併確認 `dist/framework/docs/USER-GUIDE.md` 與 `dist/project/docs/USER-GUIDE.md` 的 hoist 結果。
 
@@ -147,6 +149,7 @@ git push origin vX.Y.Z      # 若建立了 tag
 | 在母版跑 `apply-settings`／`start-*` 被拒絕 | 母版防護（`role = template`） | 正常；到派生倉庫或暫存專案驗證 |
 | 改了 `AGENTS.md` 規則索引但新專案沒變 | 忘了同步改 `templates/framework/AGENTS.md.example` | 兩份一起改 |
 | 改了根目錄 `start-*.ps1` 但新專案還是舊版 | 忘了同步 `templates/framework/start-*.ps1.example` | 兩份一起改 |
+| 播種後沒有 `start-*.lnk` 或捷徑指向舊目錄 | 捷徑是本機產物（`*.lnk` 被 `.gitignore` 忽略、不隨同步器走），或專案被搬移 | 在專案根執行 `pwsh -NoProfile -File .codelk/bin/new-launcher-shortcuts.ps1` 重建；若連生成器都沒有，先在 framework 跑 `sync-framework.ps1` 推送 `.codelk/bin/new-launcher-shortcuts.ps1` |
 | 派生後 `Audit` 失敗 | 新檔案命中 excludes 或 `role.json` 規則互相衝突 | 看 `Audit` 錯誤；先修 `role.json` 或檔案位置 |
 | 新專案第一次渲染出現 `${EXAMPLE_API_KEY}` 警告 | 把 `mcp.json.example` 改回了範例 server | `templates/framework/.codelk/settings/mcp.json.example` 應維持 `{ "mcpServers": {} }` |
 | 提交出現 `.claude/`、`.codex/`、`.gemini/` 或 `.codelk/local/` | 被 `.gitignore` 根錨定忽略的本地執行期目錄不應入庫 | 從索引移除並確認 `.gitignore` 仍生效 |

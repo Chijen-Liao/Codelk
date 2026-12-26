@@ -17,6 +17,7 @@
 | `.codelk/bin/codelk-common.ps1` | 共用函式庫（鎖、狀態、Hash、原子寫入、活躍會話） |
 | `.codelk/bin/apply-settings.ps1` | 渲染 `AGENTS.md` 受控規則索引與三工具 MCP 設定 |
 | `.codelk/bin/sync-models.ps1` | 查詢端點更新 `.codelk/local/models-cache.json` |
+| `.codelk/bin/new-launcher-shortcuts.ps1` | 在專案根目錄生成五支啟動器捷徑（`start-*.lnk`；本機產物、不入庫） |
 | `templates/` | 專案骨架範本（`*.example`；由 `seed-project.ps1` 剝除後落至專案） |
 | `VERSION` | framework 版本號（`seed-project`／`sync-framework` 寫入專案 manifest 的 `version`） |
 | `.codelk/rules/`、`AGENTS.md`／`CLAUDE.md`／`GEMINI.md` | 代理規則入口與每次任務必讀的規範（framework 自己改 `.ps1` 時也會遵守） |
@@ -47,16 +48,18 @@ pwsh -NoProfile -File scripts/seed-project.ps1 -TargetDir E:\MyProject
 Target     : E:\MyProject
 Framework  : E:\Codelk\dist\framework (v0.1.0)
 Templates  : 24
-Managed    : 7 file(s)
+Managed    : 8 file(s)
 Manifest   : .codelk/manifest.json (tx-20261225-ab12)
 Render     : OK
+Shortcuts  : 5 file(s)
 ```
 
-**驗收**：最後一行是 `Render     : OK`；`E:\MyProject` 內有 `start-*.ps1`、`.codelk/bin/`、`.codelk/manifest.json`、`role.json`（`"role": "project"`）、`.codelk/local/secrets.env`、`docs/USER-GUIDE.md` 與 `.codelk/rules/`（`file-naming.md`、`git-tag-policy.md`、`powershell-standards.md` 等）。
+**驗收**：倒數第二行是 `Render     : OK`、最後一行是 `Shortcuts  : 5 file(s)`（`-NoShortcuts` 時為 `Shortcuts  : skipped`）；`E:\MyProject` 內有 `start-*.ps1`、五支 `start-*.lnk`、`.codelk/bin/`、`.codelk/manifest.json`、`role.json`（`"role": "project"`）、`.codelk/local/secrets.env`、`docs/USER-GUIDE.md` 與 `.codelk/rules/`（`file-naming.md`、`git-tag-policy.md`、`powershell-standards.md` 等）。
 
 **常見卡點**：
 - 目標目錄已存在且非空 → 中止；確定清空重建請加 `-Force`。
 - `-FrameworkDir` 不必填（預設為本腳本 `scripts/` 的上一層）；只有 framework 放在別處時才指定。
+- 播種時會呼叫 `.codelk/bin/new-launcher-shortcuts.ps1 -Quiet` 生成五支 `.lnk`（`start-claude.lnk`、`start-codex.lnk`、`start-gemini.lnk`、`start-vs-code.lnk`、`start-vs-code-isolated.lnk`）；捷徑含絕對路徑、不入庫（`.gitignore` 已忽略 `*.lnk`），搬移目錄或換機器後重跑該腳本重建。不想生成可加 `-NoShortcuts`。捷徑生成失敗只印黃色警告，不影響播種結果。
 - 播種後請依專案內的 `docs/USER-GUIDE.md` 填金鑰並首次啟動。
 
 **接著**（在專案內，由專案使用者執行）：編輯 `E:\MyProject\.codelk\local\secrets.env`，填入會用到的工具那一組鍵（常見：`ANTHROPIC_BASE_URL`、`ANTHROPIC_AUTH_TOKEN`、`ANTHROPIC_MODEL`、`OPENAI_BASE_URL`、`CODELK_API_KEY`、`CODEX_MODEL`、`GOOGLE_GEMINI_BASE_URL`、`GEMINI_API_KEY`、`GEMINI_MODEL`）；格式 `KEY=VALUE`、UTF-8 無 BOM、值不加引號、`#` 只能整行註解。完整鍵名見母版 `docs/MANUAL.md` 第 5 節。
@@ -81,7 +84,7 @@ Framework : E:\Codelk\dist\framework (v0.1.0)
 Project   : E:\MyProject
 TxId      : tx-20261225-xxxx
 Written   : 1, Deleted : 0, BackedUp : 1
-Managed   : 7 file(s)
+Managed   : 8 file(s)
 ```
 
 **預期輸出（無變更）**：
@@ -90,7 +93,7 @@ Managed   : 7 file(s)
 Mode      : UP-TO-DATE
 Framework : E:\Codelk\dist\framework (v0.1.0)
 Project   : E:\MyProject
-Managed   : 7 file(s), no changes
+Managed   : 8 file(s), no changes
 ```
 
 **驗收**：`Mode      : SYNCED` 或 `Mode      : UP-TO-DATE`；退出碼 0。

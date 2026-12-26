@@ -12,12 +12,15 @@
     6. 生成專案的 role.json（單一角色 project）
     7. 生成 .codelk/manifest.json（framework 受管檔；shared 區塊記錄由模板建立的共享檔如 mcp.json、共用規則，避免首次 sync-shared 誤報 Untracked Collision）
     8. 在目標專案取鎖並呼叫 .codelk/bin/apply-settings.ps1 -LockHeld 完成首次渲染
+    9. 呼叫 .codelk/bin/new-launcher-shortcuts.ps1 生成五支 Windows 捷徑（start-*.lnk；-NoShortcuts 可略過）
 .PARAMETER TargetDir
   目標專案目錄（必填）。
 .PARAMETER FrameworkDir
   framework 倉庫根目錄；預設為本腳本所在目錄（scripts/）的上一層。
 .PARAMETER Force
   目標目錄已存在且非空時清空重建。
+.PARAMETER NoShortcuts
+  略過啟動器捷徑（.lnk）生成。
 #>
 [CmdletBinding()]
 param(
@@ -26,7 +29,9 @@ param(
 
     [string]$FrameworkDir = '',
 
-    [switch]$Force
+    [switch]$Force,
+
+    [switch]$NoShortcuts
 )
 
 Set-StrictMode -Version Latest
@@ -344,12 +349,33 @@ try {
         }
     }
 
+    # ---------------- 9. 啟動器捷徑（start-*.lnk） ----------------
+    $shortcutCount = 0
+    if (-not $NoShortcuts) {
+        $shortcutScript = Join-RelPath -Base $target -Rel '.codelk/bin/new-launcher-shortcuts.ps1'
+        if (-not [System.IO.File]::Exists($shortcutScript)) {
+            Write-Host 'WARNING: 找不到 .codelk/bin/new-launcher-shortcuts.ps1，略過捷徑生成。' -ForegroundColor Yellow
+        } else {
+            & $psExe -NoProfile -File $shortcutScript -Quiet
+            if ($LASTEXITCODE -ne 0) {
+                Write-Host ('WARNING: 捷徑生成失敗（exit {0}）；可稍後手動執行 .codelk/bin/new-launcher-shortcuts.ps1。' -f $LASTEXITCODE) -ForegroundColor Yellow
+            } else {
+                $shortcutCount = 5
+            }
+        }
+    }
+
     Write-Output ('Target     : {0}' -f $target)
     Write-Output ('Framework  : {0} (v{1})' -f $FrameworkDir, $fwVersion)
     Write-Output ('Templates  : {0}' -f $copiedTemplates)
     Write-Output ('Managed    : {0} file(s)' -f $managedFiles.Count)
     Write-Output ('Manifest   : .codelk/manifest.json ({0})' -f $txId)
     Write-Output 'Render     : OK'
+    if ($NoShortcuts) {
+        Write-Output 'Shortcuts  : skipped'
+    } else {
+        Write-Output ('Shortcuts  : {0} file(s)' -f $shortcutCount)
+    }
 } catch {
     $script:ExitCode = 1
     [Console]::Error.WriteLine('ERROR: ' + $_.Exception.Message)

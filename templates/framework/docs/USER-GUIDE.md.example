@@ -33,10 +33,13 @@ pwsh -NoProfile -File start-claude.ps1 -p "Reply with exactly OK"
 ```
 
 其他工具同理：`start-codex.ps1`、`start-gemini.ps1`、`start-vs-code.ps1`。
-`start-vs-code.ps1` 預設模式要求目前沒有既存 `Code` 進程，請先完全關閉 VS Code；
-若想和其他 VS Code 同時開，改用 `pwsh -NoProfile -File start-vs-code.ps1 -IsolatedProfile`
-（以 `--user-data-dir` 開獨立實例，設定檔放在 `.codelk/local/vscode-user-data`；也可用
-`-UserDataDir <dir>` 自訂目錄）。
+也可以直接雙擊專案根目錄的 `start-*.lnk` 捷徑（`seed-project.ps1` 播種時預設生成；不必開 PowerShell）。
+
+`start-vs-code.ps1` 預設模式要求目前沒有既存 `Code` 進程；若已開著其他 VS Code，互動式環境會詢問
+`要改用隔離實例（-IsolatedProfile）開啟嗎？[Y/n]`，答 `Y` 即改以 `--user-data-dir` 開獨立實例
+（設定檔放在 `.codelk/local/vscode-user-data`）。也可直接指定
+`pwsh -NoProfile -File start-vs-code.ps1 -IsolatedProfile`（或 `-UserDataDir <dir>` 自訂目錄），
+或雙擊 `start-vs-code-isolated.lnk`。
 
 **預期**：`apply-settings.ps1` 印出 `AGENTS.md`、三工具 `MCP`、`rulesIndex`、`render` 行與
 `Mode        : full`；CLI 回覆 `OK` 且退出碼 0。結束後 `.codelk/local/render-state.json` 的
@@ -90,7 +93,8 @@ pwsh -NoProfile -File <framework>\scripts\sync-shared.ps1 -ProjectDir <本專案
 | 路徑 | 內容 |
 |---|---|
 | `start-*.ps1` | 四支隔離啟動器（framework 管理） |
-| `.codelk/bin/` | `codelk-common.ps1`、`apply-settings.ps1`、`sync-models.ps1`（framework 管理） |
+| `start-*.lnk` | 五支啟動器捷徑（本機產物、不入庫；由 `.codelk/bin/new-launcher-shortcuts.ps1` 生成／重建） |
+| `.codelk/bin/` | `codelk-common.ps1`、`apply-settings.ps1`、`sync-models.ps1`、`new-launcher-shortcuts.ps1`（framework 管理） |
 | `.codelk/rules/`、`roles/`、`skills/` | 治理資產（`rules/` 為每次任務必讀的強制規範，例如 `file-naming.md`、`git-tag-policy.md`、`powershell-standards.md`；共用部分由 shared 同步） |
 | `.codelk/scripts/` | 代理用腳本（`lint-ps.ps1`；新播種專案已內建） |
 | `.codelk/docs/` | 給代理按需查閱的長文契約（小寫 kebab-case） |
@@ -116,8 +120,9 @@ pwsh -NoProfile -File <framework>\scripts\sync-shared.ps1 -ProjectDir <本專案
 | `找不到 CLI 指令：<tool>` | 把對應 CLI 加入 PATH |
 | `Win32 錯誤 193（%1 不是有效的 Win32 應用程式）` | 啟動器以 `.exe`／`.cmd` 優先解析 CLI；若仍出現，確認 PATH 中的工具墊片（npm 的 `.cmd` 或 `.exe`）存在且可執行 |
 | `找不到 VS Code（code 指令或 Code.exe）` | VS Code 命令面板執行「Shell Install 'code' command in PATH」 |
-| `偵測到既存 VS Code 進程（PIDs: ...）` | 完全關閉 VS Code 後再跑 `start-vs-code.ps1`；或改用 `start-vs-code.ps1 -IsolatedProfile`（或 `-UserDataDir <dir>`）開啟獨立實例 |
-| `本專案已有活躍 VS Code 會話（PIDs: ...）` | 隔離實例模式下，本專案先前由啟動器開啟的視窗仍在執行；先關閉該視窗再重跑 |
+| `偵測到既存 VS Code 進程（PIDs: ...）` | 答 `Y` 改用隔離實例；或完全關閉 VS Code 後再跑 `start-vs-code.ps1`；或改用 `start-vs-code.ps1 -IsolatedProfile`（或 `-UserDataDir <dir>`）開啟獨立實例 |
+| `要改用隔離實例（-IsolatedProfile）開啟嗎？[Y/n]` | 答 `Y`／Enter 以隔離實例開啟；答 `n` 拒絕（exit 1）；非互動環境不會出現此提示（自動拒絕） |
+| `本專案已有活躍 VS Code 會話（PIDs: ...）` | 本專案先前由啟動器開啟的視窗仍在執行；先關閉該視窗再重跑 |
 | `指定的 user-data-dir 已被其他 VS Code 實例使用（<dir>）` | 該目錄已被其他 `Code.exe` 主進程占用；關閉該實例或改用 `-UserDataDir` 指定不同目錄 |
 | 跑完 `start-vs-code.ps1` 出現大量 `[main …]` log 或未看到成功訊息 | 同步最新 `start-vs-code.ps1`（舊版未設 `ELECTRON_NO_ATTACH_CONSOLE=1`／含 `FreeConsole()`）；完全關閉 VS Code 後重跑 |
 | `找不到 .codelk/local/secrets.env，將只使用行程環境變數。` | 複製範本並填入金鑰；若刻意用 process env 可忽略 |

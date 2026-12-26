@@ -29,6 +29,9 @@ dist/
 # 僅放行 .example 後綴；templates/ 目錄本身不忽略，無須 !templates/**
 !*.example
 
+# 啟動器捷徑（本機產物；內含絕對路徑，換目錄或換機器後重跑 .codelk/bin/new-launcher-shortcuts.ps1）
+*.lnk
+
 # 作業系統暫存檔
 .DS_Store
 Thumbs.db

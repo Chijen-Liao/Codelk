@@ -62,13 +62,15 @@ Codelk-Ecosystem/
 ├── start-claude.ps1                     # 【納入 Git / 嚴禁嵌金鑰】Claude Code 隔離啟動器（執行期讀 secrets.env）
 ├── start-codex.ps1                      # 【納入 Git / 嚴禁嵌金鑰】Codex CLI 隔離啟動器
 ├── start-gemini.ps1                     # 【納入 Git / 嚴禁嵌金鑰】Gemini CLI 隔離啟動器
-├── start-vs-code.ps1                    # 【納入 Git / 嚴禁嵌金鑰】單實例檢查與環境注入後啟動 VS Code（可選 -IsolatedProfile／-UserDataDir 開獨立實例）
+├── start-vs-code.ps1                    # 【納入 Git / 嚴禁嵌金鑰】單實例檢查與環境注入後啟動 VS Code（既有 VS Code 時可互動改走隔離實例；-IsolatedProfile／-UserDataDir 直接開獨立實例）
+├── start-*.lnk                          # 【.gitignore / 本機產物】五支啟動器捷徑（seed 生成；含絕對路徑，重跑 .codelk/bin/new-launcher-shortcuts.ps1 重建）
 │
 ├── .codelk/                             # 專案本地單一真實來源（Project SSOT — 三分法）
 │   ├── manifest.json                    # 【納入 Git】唯一版本、雙通道 Hash 清單與遷移來源紀錄
 │   ├── bin/                             # 【納入 Git / 框架所有】由 sync-framework.ps1 維護
 │   │   ├── apply-settings.ps1           # 原生設定合併寫入器 + AGENTS 索引寫入器
-│   │   └── sync-models.ps1              # 模型清單更新器（僅寫 local/models-cache.json）
+│   │   ├── sync-models.ps1              # 模型清單更新器（僅寫 local/models-cache.json）
+│   │   └── new-launcher-shortcuts.ps1   # 啟動器捷徑生成器（start-*.lnk）
 │   ├── eco/                             # 【納入 Git / 生態所有】由 sync-ecosystem.ps1 維護（唯讀消費）
 │   │   ├── mcp.json                     # 從生態庫拉取的中性 MCP 定義
 │   │   ├── rules/                       # 從生態庫拉取的預設領域規範
