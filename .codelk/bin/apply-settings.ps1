@@ -212,7 +212,7 @@ function Get-McpSource {
     $text = Read-Text -Path $path
     $doc = $null
     try {
-        $doc = $text | ConvertFrom-Json
+        $doc = ConvertFrom-CodelkJson -Text $text
     } catch {
         Stop-Apply ('.codelk/settings/mcp.json 無法解析：{0}' -f $_.Exception.Message)
     }
@@ -231,12 +231,12 @@ function Get-MissingPlaceholders {
     param([object]$Servers)
     $missing = New-Object System.Collections.ArrayList
     $secretKeys = Get-SecretsKeys
-    foreach ($sp in $Servers.PSObject.Properties) {
+    foreach ($sp in @(Get-MapEntries -Object $Servers)) {
         $entry = $sp.Value
         foreach ($field in @('env', 'headers')) {
             $map = Get-Prop -Object $entry -Name $field
             if ($null -eq $map) { continue }
-            foreach ($mp in $map.PSObject.Properties) {
+            foreach ($mp in @(Get-MapEntries -Object $map)) {
                 $val = [string]$mp.Value
                 foreach ($m in [regex]::Matches($val, $script:PlaceholderPattern)) {
                     $name = $m.Groups[1].Value
@@ -268,7 +268,7 @@ function ConvertTo-McpEntryForJson {
         $out['args'] = [object[]]$argList.ToArray()
         $envMap = Get-Prop -Object $Entry -Name 'env'
         $envOut = [ordered]@{}
-        if ($null -ne $envMap) { foreach ($p in $envMap.PSObject.Properties) { $envOut[$p.Name] = [string]$p.Value } }
+        if ($null -ne $envMap) { foreach ($p in @(Get-MapEntries -Object $envMap)) { $envOut[$p.Name] = [string]$p.Value } }
         $out['env'] = [pscustomobject]$envOut
     } elseif ($null -ne $url) {
         if ($type -ne '') { $out['type'] = $type } else { $out['type'] = 'http' }
@@ -276,7 +276,7 @@ function ConvertTo-McpEntryForJson {
         $hdr = Get-Prop -Object $Entry -Name 'headers'
         if ($null -ne $hdr) {
             $hdrOut = [ordered]@{}
-            foreach ($p in $hdr.PSObject.Properties) { $hdrOut[$p.Name] = [string]$p.Value }
+            foreach ($p in @(Get-MapEntries -Object $hdr)) { $hdrOut[$p.Name] = [string]$p.Value }
             $out['headers'] = [pscustomobject]$hdrOut
         }
     } else {
@@ -288,7 +288,7 @@ function ConvertTo-McpEntryForJson {
 function ConvertTo-JsonToolObject {
     param([string]$Tool, [object]$Servers)
     $out = [ordered]@{}
-    foreach ($sp in $Servers.PSObject.Properties) {
+    foreach ($sp in @(Get-MapEntries -Object $Servers)) {
         $name = $sp.Name
         $entry = $sp.Value
         $cmd = Get-Prop -Object $entry -Name 'command'
@@ -301,7 +301,7 @@ function ConvertTo-JsonToolObject {
             $hasType = ($null -ne (Get-Prop -Object $entry -Name 'type'))
             if (-not $hasType) {
                 $wrapped = [pscustomobject]@{}
-                foreach ($p in $entry.PSObject.Properties) { Set-Prop -Object $wrapped -Name $p.Name -Value $p.Value }
+                foreach ($p in @(Get-MapEntries -Object $entry)) { Set-Prop -Object $wrapped -Name $p.Name -Value $p.Value }
                 Set-Prop -Object $wrapped -Name 'type' -Value 'http'
                 $entry = $wrapped
             }
@@ -326,13 +326,13 @@ function Render-JsonToolSettings {
         $text = Read-Text -Path $abs
         if (-not [string]::IsNullOrWhiteSpace($text)) {
             try {
-                $doc = $text | ConvertFrom-Json
+                $doc = ConvertFrom-CodelkJson -Text $text
             } catch {
                 Stop-Apply ('{0} 無法解析為 JSON，拒絕覆寫：{1}' -f $RelPath, $_.Exception.Message)
             }
         }
     }
-    if ($null -eq $doc) { $doc = [pscustomobject]@{} }
+    if ($null -eq $doc) { $doc = New-Object System.Collections.Specialized.OrderedDictionary ([System.StringComparer]::Ordinal) }
 
     $rendered = ConvertTo-JsonToolObject -Tool $Tool -Servers $Servers
     $managedHash = Get-CanonicalJsonHash -Value $rendered
@@ -429,7 +429,7 @@ function Build-CodexManagedBlock {
     $lines = New-Object System.Collections.ArrayList
     [void]$lines.Add($script:TomlManagedStart)
     [void]$lines.Add('# 以下區塊由 .codelk/bin/apply-settings.ps1 依 .codelk/settings/mcp.json 生成，請勿手動編輯。')
-    foreach ($sp in $Servers.PSObject.Properties) {
+    foreach ($sp in @(Get-MapEntries -Object $Servers)) {
         $name = $sp.Name
         $entry = $sp.Value
         $cmd = Get-Prop -Object $entry -Name 'command'
@@ -461,7 +461,7 @@ function Build-CodexManagedBlock {
         $literalEnv = New-Object System.Collections.ArrayList
         $envMap = Get-Prop -Object $entry -Name 'env'
         if ($null -ne $envMap) {
-            foreach ($p in $envMap.PSObject.Properties) {
+            foreach ($p in @(Get-MapEntries -Object $envMap)) {
                 $val = [string]$p.Value
                 $ph = Get-PlaceholderName -Value $val
                 if ($ph -ne '') {
@@ -504,7 +504,7 @@ function Render-CodexConfig {
     # 注意：PowerShell 變數大小寫不敏感，區域變數不可命名為 $servers（會與參數 $Servers 衝突）
     $oldScan = Get-TomlUnmanagedServers -Text $oldText
     $keptServers = [pscustomobject]@{}
-    foreach ($sp in $Servers.PSObject.Properties) {
+    foreach ($sp in @(Get-MapEntries -Object $Servers)) {
         if ($oldScan.Unmanaged.Contains($sp.Name)) {
             Add-Warn ('.codex/config.toml 受控區塊外已存在手寫 [mcp_servers.{0}]，已略過此 server。' -f $sp.Name)
             continue

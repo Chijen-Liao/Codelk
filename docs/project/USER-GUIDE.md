@@ -25,15 +25,27 @@
 
 ## 步驟 2：首次渲染與啟動
 
-在專案根目錄執行：
+在專案根目錄執行 `pwsh -NoProfile -File .codelk/bin/apply-settings.ps1`，確認輸出全為 `UNCHANGED`（剛播種完）且 `Mode        : full`。之後分兩種用途：
+
+**日常啟動**（互動式工作階段，不帶參數；或雙擊 `start-*.lnk` 捷徑，不必開 PowerShell）：
 
 ```powershell
-pwsh -NoProfile -File .codelk/bin/apply-settings.ps1
-pwsh -NoProfile -File start-claude.ps1 -p "Reply with exactly OK"
+pwsh -NoProfile -File start-claude.ps1
+pwsh -NoProfile -File start-codex.ps1
+pwsh -NoProfile -File start-gemini.ps1
+pwsh -NoProfile -File start-vs-code.ps1
 ```
 
-其他工具同理：`start-codex.ps1`、`start-gemini.ps1`、`start-vs-code.ps1`。
-也可以直接雙擊專案根目錄的 `start-*.lnk` 捷徑（`seed-project.ps1` 播種時預設生成；不必開 PowerShell）。
+**一次性驗證（冒煙測試）**：送一句 prompt、等 CLI 回覆、立即結束。各 CLI 的非互動旗標不同，不能照抄：
+
+| 工具 | 一次性驗證指令 | 說明 |
+|---|---|---|
+| Claude Code | `pwsh -NoProfile -File start-claude.ps1 -p "Reply with exactly OK"` | `-p` 即 `--print`（非互動） |
+| Codex CLI | `pwsh -NoProfile -File start-codex.ps1 exec "Reply with exactly OK"` | 非互動是子命令 `exec`；**`-p` 在 Codex 是 `--profile`**，不是 prompt |
+| Gemini CLI | `pwsh -NoProfile -File start-gemini.ps1 -p "Reply with exactly OK"` | `-p` 即 `--prompt`（headless） |
+| VS Code | 無一次性模式 | 驗收看視窗是否開啟、環境變數是否為專案隔離值 |
+
+啟動器把 `-File` 之後的參數原樣轉發給 CLI，旗標語意以各 CLI 為準。
 
 `start-vs-code.ps1` 預設模式要求目前沒有既存 `Code` 進程；若已開著其他 VS Code，互動式環境會詢問
 `要改用隔離實例（-IsolatedProfile）開啟嗎？[Y/n]`，答 `Y` 即改以 `--user-data-dir` 開獨立實例
@@ -42,7 +54,7 @@ pwsh -NoProfile -File start-claude.ps1 -p "Reply with exactly OK"
 或雙擊 `start-vs-code-isolated.lnk`。
 
 **預期**：`apply-settings.ps1` 印出 `AGENTS.md`、三工具 `MCP`、`rulesIndex`、`render` 行與
-`Mode        : full`；CLI 回覆 `OK` 且退出碼 0。結束後 `.codelk/local/render-state.json` 的
+`Mode        : full`；一次性驗證指令回覆 `OK` 且退出碼 0。結束後 `.codelk/local/render-state.json` 的
 `activeSessions` 應為 `[]`。
 
 啟動器每次都會先驗校渲染產物（過期且無活躍會話時自動重建）、載入 `secrets.env`、設定隔離環境變數；

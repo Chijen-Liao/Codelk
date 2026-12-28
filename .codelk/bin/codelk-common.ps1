@@ -13,7 +13,7 @@ $ErrorActionPreference = 'Stop'
 $script:Utf8NoBom = [System.Text.UTF8Encoding]::new($false)
 $script:AcquiredLock = $false
 $script:LockPath = ''
-$script:RendererVersion = '1.1.0'
+$script:RendererVersion = '1.1.1'
 $script:ManagedStart = '<!-- CODELK:MANAGED:START -->'
 $script:ManagedEnd = '<!-- CODELK:MANAGED:END -->'
 
@@ -24,6 +24,10 @@ function Get-Prop {
         [string]$Name
     )
     if ($null -eq $Object) { return $null }
+    if ($Object -is [System.Collections.IDictionary]) {
+        if ($Object.Contains($Name)) { return $Object[$Name] }
+        return $null
+    }
     $p = $Object.PSObject.Properties[$Name]
     if ($null -eq $p) { return $null }
     return $p.Value
@@ -35,8 +39,29 @@ function Set-Prop {
         [string]$Name,
         [object]$Value
     )
+    if ($Object -is [System.Collections.IDictionary]) {
+        $Object[$Name] = $Value
+        return
+    }
     [void]$Object.PSObject.Properties.Remove($Name)
     $Object | Add-Member -MemberType NoteProperty -Name $Name -Value $Value -Force
+}
+
+function Get-MapEntries {
+    # 統一回傳鍵值清單（Name/Value），同時支援 PSCustomObject 與 IDictionary（ConvertFrom-CodelkJson 的 OrderedDictionary）
+    param([object]$Object)
+    $result = New-Object System.Collections.ArrayList
+    if ($null -eq $Object) { return @() }
+    if ($Object -is [System.Collections.IDictionary]) {
+        foreach ($k in $Object.Keys) {
+            [void]$result.Add([pscustomobject]@{ Name = [string]$k; Value = $Object[$k] })
+        }
+        return @($result.ToArray())
+    }
+    foreach ($p in $Object.PSObject.Properties) {
+        [void]$result.Add([pscustomobject]@{ Name = [string]$p.Name; Value = $p.Value })
+    }
+    return @($result.ToArray())
 }
 
 function Read-Text {
@@ -72,6 +97,141 @@ function Write-TextAtomic {
         }
         throw
     }
+}
+
+function ConvertFrom-CodelkJson {
+    # 容錯 JSON 解析（PS 5.1／7 皆可用）：回傳大小寫敏感（Ordinal）的 OrderedDictionary。
+    # 用途：工具執行期寫出的設定檔可能含僅大小寫不同的重複鍵（例如 Claude Code 的
+    # .claude/.claude.json 的 projects 同時出現 "E:/MyProject" 與 "e:/MyProject"），
+    # PowerShell 內建 ConvertFrom-Json 會拋出重複鍵例外而無法解析。
+    # 參數：-Text 為完整 JSON 字串；物件→OrderedDictionary、陣列→ArrayList、字串→已解碼字串、
+    # 數字→long（整數）或 double、布林→bool、null→$null。格式錯誤時 throw。
+    param([string]$Text)
+    if ($null -eq $Text) { return $null }
+    if ($Text.Length -gt 0 -and [int]$Text[0] -eq 0xFEFF) { $Text = $Text.Substring(1) }
+    $script:JsonT = $Text
+    $script:JsonP = 0
+    $script:JsonN = $Text.Length
+
+    $script:JsonSkipWs = {
+        while ($script:JsonP -lt $script:JsonN) {
+            $c = $script:JsonT[$script:JsonP]
+            if ($c -eq ' ' -or $c -eq "`t" -or $c -eq "`r" -or $c -eq "`n") { $script:JsonP++ } else { break }
+        }
+    }
+
+    $script:JsonParseString = {
+        & $script:JsonSkipWs
+        $start = $script:JsonP
+        if ($script:JsonP -ge $script:JsonN -or $script:JsonT[$script:JsonP] -ne '"') {
+            throw ('JSON 物件鍵必須是字串（位置 {0}）' -f $start)
+        }
+        $script:JsonP++
+        $sb = New-Object System.Text.StringBuilder
+        while ($script:JsonP -lt $script:JsonN) {
+            $c = $script:JsonT[$script:JsonP]
+            if ($c -eq '"') { $script:JsonP++; return $sb.ToString() }
+            if ($c -eq '\') {
+                $script:JsonP++
+                if ($script:JsonP -ge $script:JsonN) { throw 'JSON 字串跳脫不完整' }
+                $e = $script:JsonT[$script:JsonP]
+                $script:JsonP++
+                if ($e -eq '"') { [void]$sb.Append('"') }
+                elseif ($e -eq '\') { [void]$sb.Append('\') }
+                elseif ($e -eq '/') { [void]$sb.Append('/') }
+                elseif ($e -eq 'b') { [void]$sb.Append([char]8) }
+                elseif ($e -eq 'f') { [void]$sb.Append([char]12) }
+                elseif ($e -eq 'n') { [void]$sb.Append([char]10) }
+                elseif ($e -eq 'r') { [void]$sb.Append([char]13) }
+                elseif ($e -eq 't') { [void]$sb.Append([char]9) }
+                elseif ($e -eq 'u') {
+                    if ($script:JsonP + 4 -gt $script:JsonN) { throw 'JSON \\u 跳脫不完整' }
+                    $hex = $script:JsonT.Substring($script:JsonP, 4)
+                    $code = [System.Convert]::ToInt32($hex, 16)
+                    [void]$sb.Append([char]$code)
+                    $script:JsonP += 4
+                }
+                else { throw ('JSON 未知跳脫字元（位置 {0}）' -f $script:JsonP) }
+            } else {
+                [void]$sb.Append($c)
+                $script:JsonP++
+            }
+        }
+        throw 'JSON 字串未閉合'
+    }
+
+    $script:JsonParseNumber = {
+        & $script:JsonSkipWs
+        $start = $script:JsonP
+        while ($script:JsonP -lt $script:JsonN) {
+            $c = $script:JsonT[$script:JsonP]
+            if (($c -ge '0' -and $c -le '9') -or $c -eq '-' -or $c -eq '+' -or $c -eq '.' -or $c -eq 'e' -or $c -eq 'E') { $script:JsonP++ } else { break }
+        }
+        $tok = $script:JsonT.Substring($start, $script:JsonP - $start)
+        if ($tok.Length -eq 0) { throw ('JSON 數值語法錯誤（位置 {0}）' -f $start) }
+        $longVal = 0
+        if ([long]::TryParse($tok, [System.Globalization.NumberStyles]::Integer, [System.Globalization.CultureInfo]::InvariantCulture, [ref]$longVal)) { return $longVal }
+        $dblVal = 0.0
+        if ([double]::TryParse($tok, [System.Globalization.NumberStyles]::Float, [System.Globalization.CultureInfo]::InvariantCulture, [ref]$dblVal)) { return $dblVal }
+        throw ('JSON 數值語法錯誤（位置 {0}）' -f $start)
+    }
+
+    $script:JsonParseValue = $null
+    $script:JsonParseObject = {
+        $script:JsonP++ # {
+        $d = New-Object System.Collections.Specialized.OrderedDictionary ([System.StringComparer]::Ordinal)
+        & $script:JsonSkipWs
+        if ($script:JsonP -lt $script:JsonN -and $script:JsonT[$script:JsonP] -eq '}') { $script:JsonP++; return , $d }
+        while ($true) {
+            $k = & $script:JsonParseString
+            & $script:JsonSkipWs
+            if ($script:JsonP -ge $script:JsonN -or $script:JsonT[$script:JsonP] -ne ':') { throw ('JSON 缺少冒號（位置 {0}）' -f $script:JsonP) }
+            $script:JsonP++
+            $v = & $script:JsonParseValue
+            $d[$k] = $v
+            & $script:JsonSkipWs
+            if ($script:JsonP -ge $script:JsonN) { throw 'JSON 物件未閉合' }
+            $c = $script:JsonT[$script:JsonP]
+            if ($c -eq ',') { $script:JsonP++; continue }
+            if ($c -eq '}') { $script:JsonP++; return , $d }
+            throw ('JSON 物件語法錯誤（位置 {0}）' -f $script:JsonP)
+        }
+    }
+
+    $script:JsonParseArray = {
+        $script:JsonP++ # [
+        $list = New-Object System.Collections.ArrayList
+        & $script:JsonSkipWs
+        if ($script:JsonP -lt $script:JsonN -and $script:JsonT[$script:JsonP] -eq ']') { $script:JsonP++; return , $list }
+        while ($true) {
+            $v = & $script:JsonParseValue
+            [void]$list.Add($v)
+            & $script:JsonSkipWs
+            if ($script:JsonP -ge $script:JsonN) { throw 'JSON 陣列未閉合' }
+            $c = $script:JsonT[$script:JsonP]
+            if ($c -eq ',') { $script:JsonP++; continue }
+            if ($c -eq ']') { $script:JsonP++; return , $list }
+            throw ('JSON 陣列語法錯誤（位置 {0}）' -f $script:JsonP)
+        }
+    }
+
+    $script:JsonParseValue = {
+        & $script:JsonSkipWs
+        if ($script:JsonP -ge $script:JsonN) { throw 'JSON 意外結束' }
+        $c = $script:JsonT[$script:JsonP]
+        if ($c -eq '{') { return (& $script:JsonParseObject) }
+        if ($c -eq '[') { return (& $script:JsonParseArray) }
+        if ($c -eq '"') { return (& $script:JsonParseString) }
+        if ($c -eq 't') { $script:JsonP += 4; return $true }
+        if ($c -eq 'f') { $script:JsonP += 5; return $false }
+        if ($c -eq 'n') { $script:JsonP += 4; return $null }
+        return (& $script:JsonParseNumber)
+    }
+
+    $result = & $script:JsonParseValue
+    & $script:JsonSkipWs
+    if ($script:JsonP -ne $script:JsonN) { throw ('JSON 尾端有額外內容（位置 {0}）' -f $script:JsonP) }
+    return , $result
 }
 
 function Get-Sha256Hex {
@@ -276,7 +436,7 @@ function Enter-CodelkLock {
             $holderOp = '?'
             $parsed = $false
             try {
-                $doc = (Read-Text -Path $Path) | ConvertFrom-Json
+                $doc = ConvertFrom-CodelkJson -Text (Read-Text -Path $Path)
                 $holderPid = Get-Prop -Object $doc -Name 'pid'
                 $holderStart = Get-IsoString -Value (Get-Prop -Object $doc -Name 'processStartTime')
                 $holderOp = [string](Get-Prop -Object $doc -Name 'operation')
@@ -286,7 +446,7 @@ function Enter-CodelkLock {
             }
             if ($parsed -and (Test-ProcessAlive -ProcessId $holderPid -StartIso $holderStart)) {
                 if ((Get-Date) -ge $deadline) {
-                    (throw ("取得鎖逾時：目前由 {0}（pid {1}）持有，請稍後再試。" -f $holderOp, $holderPid))
+                    throw ("取得鎖逾時：目前由 {0}（pid {1}）持有，請稍後再試。" -f $holderOp, $holderPid)
                 }
                 Start-Sleep -Milliseconds 200
                 continue
@@ -344,7 +504,7 @@ function Read-RenderState {
     if ([string]::IsNullOrWhiteSpace($text)) {
         return [pscustomobject]@{}
     }
-    $doc = $text | ConvertFrom-Json
+    $doc = ConvertFrom-CodelkJson -Text $text
     if ($null -eq $doc) {
         return [pscustomobject]@{}
     }
@@ -491,7 +651,7 @@ function Test-RenderFresh {
                 }
                 $doc = $null
                 try {
-                    $doc = (Read-Text -Path $abs) | ConvertFrom-Json
+                    $doc = ConvertFrom-CodelkJson -Text (Read-Text -Path $abs)
                 } catch {
                     [void]$reasons.Add(('output unparseable: ' + $rel))
                     continue
@@ -544,7 +704,7 @@ function Invoke-ApplySettings {
     }
     & $psExe -NoProfile -File $applyPath -LockHeld
     if ($LASTEXITCODE -ne 0) {
-        (throw ('apply-settings.ps1 重建失敗（exit {0}）。' -f $LASTEXITCODE))
+        throw ('apply-settings.ps1 重建失敗（exit {0}）。' -f $LASTEXITCODE)
     }
 }
 

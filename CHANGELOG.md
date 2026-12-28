@@ -16,6 +16,7 @@
 - **母版維護者手冊 `docs/MAINTAINING.md`**：母版不是執行環境的說明、檔案歸屬對照、重複檔清單、修改 → lint → 派生／播種暫存驗證 → 發版 → 推送下游的循環、常見疏失與已知缺口；`README.md` 的「你是誰？」與 `docs/MANUAL.md` 開頭連到它。
 
 ### Changed
+- **文件釐清「日常啟動」與「一次性驗證」的分別**（`docs/GETTING-STARTED.md` 步驟 6、`docs/project/USER-GUIDE.md`、`templates/framework/docs/USER-GUIDE.md.example` 同步、`docs/MANUAL.md` 步驟 4 與第 6 節參數轉發說明）：原本把 `start-claude.ps1 -p "Reply with exactly OK"` 放在「首次渲染與啟動」並只寫「其他工具同理」，容易讓人以為 `-p` 可直接套用到所有啟動器。現在拆成「日常啟動」（不帶參數的互動式工作階段）與「一次性驗證（冒煙測試）」兩組指令，並列各 CLI 的非互動旗標差異：Claude `-p`=`--print`、Gemini `-p`=`--prompt`、Codex 是子命令 `exec`（`-p` 在 Codex 是 `--profile`，當 prompt 傳會報 `invalid --profile value`）、VS Code 無一次性模式。啟動器一律把 `-File` 之後的參數原樣轉發，旗標語意以各 CLI 為準。
 - **母版人讀文件改名**：`docs/manual.md` → `docs/MANUAL.md`、`docs/derivation.md` → `docs/DERIVATION.md`，全部現行引用同步更新（歷史 CHANGELOG 條目保留原檔名）。
 - **`docs/MANUAL.md` 快速開始主線**：改為派生 framework（必要）與 shared（可選）→ `seed-project.ps1` 播種，不再要求派生 project；新增「`-Role project` 的定位」與「派生 project vs 播種」對照表，更正 project profile 內容描述（不含 `.claude/.codex/.gemini` 初始殼、`.codelk/manifest.json`、`.codelk/local/`）；疑難排解補首次 `sync-shared` 的 `Untracked Collision` 與誤用 `-Role project` 兩列。
 - **`docs/framework/USER-GUIDE.md`、`docs/project/USER-GUIDE.md`**：改寫為線性步驟（指令—預期輸出—驗收），補第一次 `sync-shared` 的 `-Force .codelk/settings/mcp.json` 說明與「確認手上是正常播種專案」的前置檢查。
@@ -29,6 +30,11 @@
 - **seed 不再與 shared 衝突**：`seed-project.ps1` 將模板建立的共享檔（`.codelk/settings/mcp.json`、`.codelk/rules/file-naming.md`、`.codelk/rules/git-tag-policy.md`、`.codelk/rules/powershell-standards.md`）記入 `manifest.shared.hashes`；`sync-shared.ps1`／`sync-framework.ps1` 的 `Untracked Collision` 改為僅在本地未追蹤同名檔「內容不同」時才報（相同則直接 adopt）。
 - **模板補齊共用規則與 lint**：`templates/framework/.codelk/rules/` 新增 `powershell-standards.md.example`；`templates/framework/.codelk/scripts/lint-ps.ps1.example` 讓新播種專案內建 `.codelk/scripts/lint-ps.ps1`（可直接執行）；`docs/MANUAL.md`、`docs/framework/USER-GUIDE.md`、`docs/project/USER-GUIDE.md`、`docs/GETTING-STARTED.md`、`docs/MAINTAINING.md`、`STRUCTURE.md` 的模板清單與範例計數同步更新。
 - **`powershell-standards.md` 新增 lint fallback**：沒有 `.codelk/scripts/lint-ps.ps1` 的倉庫（framework 派生倉庫、舊版播種專案）改用母版同名腳本加 `-Root <倉庫根>`；模板 `.example` 同步。
+
+### Fixed
+- **工具設定 JSON 含僅大小寫不同的重複鍵時渲染失敗**：Claude Code 執行後會往 `.claude/.claude.json` 的 `projects` 寫入 `"E:/MyProject"` 與 `"e:/MyProject"` 兩個僅大小寫不同的鍵；PowerShell 5.1 與 7 的內建 `ConvertFrom-Json` 都會以「包含具有不同大小寫的鍵／重複的鍵」例外中止，導致 `apply-settings.ps1` 拒絕覆寫（`ERROR: .claude/.claude.json 無法解析為 JSON`）且 `Test-RenderFresh` 報 `output unparseable: .claude/.claude.json`，啟動器（含 `.lnk` 捷徑）每次重試都失敗。`codelk-common.ps1` 新增自製容錯 JSON 解析器 `ConvertFrom-CodelkJson`（PS 5.1+ 相容、回傳大小寫敏感 `OrderedDictionary`、保留所有重複鍵）與 `Get-MapEntries`（同時支援 `PSCustomObject` 與 `IDictionary`），`apply-settings.ps1` 與 `Test-RenderFresh` 改用之並在重寫時原樣保留重複鍵；`rendererVersion` 升為 1.1.1（四支啟動器與 `templates/framework/start-*.ps1.example` 同步）。
+- **`(throw ...)` 在 PowerShell 被當成命令名稱**：`codelk-common.ps1` 兩處（取得鎖逾時、`Invoke-ApplySettings` 重建失敗）把 `throw` 包在括號內，執行期報 `術語 'throw' 不會被識別為 Cmdlet...`，使原本的錯誤訊息被覆蓋。改寫為單獨的 `throw` 語句；`lint-ps.ps1` 新增 `SYN-003` 檢查（括號內的 `throw` 會被解析成 `CommandAst`），模板 `.example` 同步。
+- **`docs/MANUAL.md`**：MCP 渲染小節補 `ConvertFrom-CodelkJson` 容錯說明與疑難排解列更新；`rendererVersion` 記為 1.1.1。
 
 ## [0.1.0] - 2026-12-25
 

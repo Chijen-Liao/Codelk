@@ -160,6 +160,11 @@ function Test-PsFile {
             }
         }
 
+        if ($lower -eq 'throw') {
+            # SYN-003：(throw "...") 在 PowerShell 會被解析成「執行名叫 throw 的命令」，
+            # 執行期報「術語 'throw' 不會被識別為 Cmdlet」；throw 必須是語句而不是運算式。
+            Add-Issue -List $Issues -Rel $rel -Line $line -Rule 'SYN-003' -Message 'throw 不可放在括號內當運算式（會被當成命令名稱）；改寫成單獨的 throw 語句'
+        }
         if ($dangerousCmdlets -contains $lower) {
             Add-Issue -List $Issues -Rel $rel -Line $line -Rule 'CMD-001' -Message ("禁用 {0}；請改用 [System.IO.File] API 以 UTF-8 無 BOM 讀寫" -f $short)
         }

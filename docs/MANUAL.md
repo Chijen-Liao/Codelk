@@ -96,7 +96,7 @@ pwsh -NoProfile -File start-vs-code.ps1
 pwsh -NoProfile -File start-vs-code.ps1 -IsolatedProfile
 ```
 
-啟動器會自動驗校渲染產物、載入 `secrets.env` 並設定隔離環境變數；額外傳給腳本的參數會原樣轉發給 CLI（例如 `pwsh -NoProfile -File start-claude.ps1 -p "hello"`）。
+啟動器會自動驗校渲染產物、載入 `secrets.env` 並設定隔離環境變數；額外傳給腳本的參數會原樣轉發給 CLI（例如 `pwsh -NoProfile -File start-claude.ps1 -p "hello"` 是一次性驗證）。旗標語意以各 CLI 為準：Claude 的 `-p` 是 `--print`、Gemini 的 `-p` 是 `--prompt`，Codex 的非互動模式是子命令 `exec`（`-p` 在 Codex 是 `--profile`）。
 
 `seed-project.ps1` 也會在專案根目錄生成五支 Windows 捷徑（`start-claude.lnk`、`start-codex.lnk`、`start-gemini.lnk`、`start-vs-code.lnk`、`start-vs-code-isolated.lnk`），雙擊即可啟動，不必手動開 PowerShell；見第 6 節「啟動器捷徑」。
 
@@ -375,7 +375,7 @@ Shortcuts  : 5 file(s)
 | Gemini CLI | `gemini` | `GEMINI_CLI_HOME=<專案根>`；另設 `GEMINI_CLI_TRUST_WORKSPACE=true`，且 `GEMINI_API_KEY` 有值時設 `GEMINI_CLI_AUTH_OVERRIDE=gemini-api-key` | — | 設定落 `/.gemini/`（`settings.json`、`.env`）；輪詢 `Win32_Process` 追蹤實際子 `node.exe` PID。`GOOGLE_GEMINI_BASE_URL`、`GEMINI_API_KEY`、`GEMINI_MODEL` 全部由 process env 注入 |
 | VS Code | `code`／`Code.exe` | `CLAUDE_CONFIG_DIR`、`CODEX_HOME`、`GEMINI_CLI_HOME`、`GEMINI_CLI_TRUST_WORKSPACE` 設定，且 `GEMINI_API_KEY` 有值時設 `GEMINI_CLI_AUTH_OVERRIDE`；另設 `ELECTRON_NO_ATTACH_CONSOLE=1` | `-IsolatedProfile`、`-UserDataDir <dir>`、`-NoPrompt`（皆選用） | 預設：既有 `Code` 進程時互動式詢問是否改用隔離實例（Y 即切換；非互動或 `-NoPrompt` 直接拒絕），以 `CreateProcessW + DETACHED_PROCESS` 開啟專案根；隔離實例：以 `--user-data-dir` 開啟獨立實例，可與其他 VS Code 同時開；背景守望程序在 Code 結束後清理會話 |
 
-- 參數轉發：啟動器把 `-File` 之後的所有參數原樣傳給 CLI（例：`pwsh -NoProfile -File start-claude.ps1 -p "hello"`）。
+- 參數轉發：啟動器把 `-File` 之後的所有參數原樣傳給 CLI（例：`pwsh -NoProfile -File start-claude.ps1 -p "hello"`）。一次性驗證的非互動旗標各 CLI 不同：Claude `-p "..."`（`--print`）、Gemini `-p "..."`（`--prompt`）、Codex `exec "..."`（`-p` 在 Codex 是 `--profile`，不可當 prompt 用）。
 - `start-vs-code.ps1` 的 `-CleanupPid`／`-CleanupStart` 是背景守望程序專用，使用者不需傳入。
 - **VS Code 啟動輸出**：以 `CreateProcessW + DETACHED_PROCESS` 啟動並設 `ELECTRON_NO_ATTACH_CONSOLE=1`（避免 Electron 主行程把 `[main …]` log 印回啟動者終端）；成功時終端只會印出 `VS Code 已啟動（isolated, pid N）。` 一行。**勿在啟動前呼叫 `FreeConsole()`**：會使主控台 stdout 控制代碼失效，導致成功訊息被吞掉。
 - **為什麼預設模式要單一主進程**：新視窗會繼承第一個 Code 主進程的環境，若已有 Code 在跑，隔離環境變數不會生效，所以預設模式會擋下並列出既存 PID。
@@ -464,7 +464,8 @@ pwsh -NoProfile -File .codelk/bin/apply-settings.ps1 [-RefreshRulesOnly]
 - 區塊外若已有同名 `[mcp_servers.<name>]` 表（使用者手寫），會印 `.codex/config.toml 受控區塊外已存在手寫 [mcp_servers.<name>]，已略過此 server。` 並略過該 Server（不覆蓋手寫設定）。
 - 佔位符檢查只掃描 server 的 `env` 與 `headers` 欄位；在 `secrets.env` 與 process env 都找不到值時，**只印黃色警告並保留佔位符**，不中止、不寫入明文。警告在所有結果行之後以 `WARNING: 未定義的變數 $VAR（secrets.env 與行程環境皆無值）；保留佔位符不展開。` 印出（黃字、非 stdout 結果行）。
 - `mcp.json` 無法解析時報錯中止，不覆寫任何工具設定；工具設定 JSON 無法解析時拒絕覆寫該檔。
-- 更新 `render-state.json` 的 `render`：`rendererVersion`（目前 `1.1.0`）、`root`、`inputHash`、`inputs`、`outputs`、`managed`；`managed` 為受控內容雜湊（JSON 的 `mcpServers` 以與 PowerShell 版本無關的 canonical JSON 計算；Codex 為 `# CODELK:MANAGED:START/END` 區塊）。Claude 與 Gemini 的 `managed` 雜湊相同時會是同一個值。
+- **容錯 JSON 解析（ConvertFrom-CodelkJson）**：工具執行期可能寫出僅大小寫不同的重複鍵（例如 Claude Code 的 `.claude/.claude.json` 的 `projects` 同時出現 `"E:/MyProject"` 與 `"e:/MyProject"`），PowerShell 內建 `ConvertFrom-Json` 在 5.1 與 7 都會以重複鍵例外中止。渲染器與 `Test-RenderFresh` 改用 `codelk-common.ps1` 的 `ConvertFrom-CodelkJson`（自製遞迴下墜解析器，回傳大小寫敏感 `OrderedDictionary`；需 PS 5.1+，不依賴 `-AsHashtable`），可解析並原樣保留這類重複鍵。
+- 更新 `render-state.json` 的 `render`：`rendererVersion`（目前 `1.1.1`）、`root`、`inputHash`、`inputs`、`outputs`、`managed`；`managed` 為受控內容雜湊（JSON 的 `mcpServers` 以與 PowerShell 版本無關的 canonical JSON 計算；Codex 為 `# CODELK:MANAGED:START/END` 區塊）。Claude 與 Gemini 的 `managed` 雜湊相同時會是同一個值。
 - **只比較受控內容**：工具設定檔的 `mcpServers`／Codex 受控區塊與上次相同時回報 `UNCHANGED`，不重寫整個檔案（保留工具執行期寫入的其他欄位與排版）。即使 `mcp.json` 為 `{ "mcpServers": {} }`，也會建立含 `"mcpServers": {}` 的設定檔（`CREATED`），讓後續驗校有檔可查。
 
 ### 輸出範例
@@ -706,7 +707,7 @@ pwsh -NoProfile -File <framework>\scripts\optional\install-global.ps1 -Uninstall
 | `找不到 .codelk/local/secrets.env，將只使用行程環境變數。`（黃色警告） | 專案沒有 `secrets.env` | 複製範本並填入金鑰（見第 5 節）；若確實要用 process env 可忽略 |
 | `未定義的變數 ${VAR}（secrets.env 與行程環境皆無值）；保留佔位符不展開。`（黃色警告） | `mcp.json` 引用的環境變數沒有來源 | 在 `secrets.env` 加上 `VAR=...`（或確認該 MCP 不需要此鍵）；渲染不中止 |
 | `.codelk/settings/mcp.json 無法解析：...` | `mcp.json` 不是合法 JSON | 修正 JSON 後重跑 `apply-settings.ps1`（不會覆寫工具設定） |
-| `<工具設定> 無法解析為 JSON，拒絕覆寫：...` | `.claude/.claude.json`／`.gemini/settings.json` 被手動改壞 | 修正或還原該 JSON 後重跑 |
+| `<工具設定> 無法解析為 JSON，拒絕覆寫：...` | `.claude/.claude.json`／`.gemini/settings.json` 被手動改壞 | 修正或還原該 JSON 後重跑；僅大小寫不同的重複鍵（如 Claude Code 寫出的 `projects` 鍵）已由 `ConvertFrom-CodelkJson` 容錯，不應再報此錯 |
 | `.codex/config.toml 受控區塊格式錯誤：找到 START 但找不到 END` | 受控區塊標記被刪掉一半 | 補回配對的 `# CODELK:MANAGED:START`／`END` 後重跑；不要手動編輯區塊內容 |
 | `AGENTS.md 受控區塊格式錯誤：找到 START 但找不到 END` | 受控區塊標記被刪掉一半 | 補回配對的 `<!-- CODELK:MANAGED:START -->`／`<!-- CODELK:MANAGED:END -->` 後重跑；不要手動編輯區塊內容 |
 | `同步中止：N 項衝突未覆寫（可用 -Force <relPath> 或 -ForceAll）。磁碟未變更。` | 本地改了受管檔、刪了受管檔或出現未追蹤同名檔 | 看輸出的 `CONFLICT <relPath> [Kind]`；想保留本地修改就自行合併後再同步；要採用上游就 `-Force <relPath>` 或 `-ForceAll` |
