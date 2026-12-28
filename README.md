@@ -73,7 +73,7 @@ pwsh -NoProfile -File start-claude.ps1
 ## 目前狀態
 
 - 骨架已建立；全倉庫 `.ps1` 腳本（`scripts/*.ps1`、`start-*.ps1`、`.codelk/bin/*.ps1`）已 100% 實作完畢，零 `# TODO` 佔位，並通過雙版本 lint；首個正式版 `v0.1.0`（2026-12-25）已整理進 [CHANGELOG.md](CHANGELOG.md)。
-- 本倉庫已設定遠端 `origin` 為 `https://github.com/Chijen-Liao/Codelk.git`；遠端已有 `main`（`b8f4e8d`，v0.1.0）與 tag `v0.1.0`。本機 `main` 目前超前遠端多個 `[Unreleased]` 提交，待網路恢復後執行 `git push origin main`。
+- 本倉庫已設定遠端 `origin` 為 `https://github.com/Chijen-Liao/Codelk.git`；遠端已有 `main`（`792614e`，含 `v0.1.0` 之後的 13 個 `[Unreleased]` 提交）與 tag `v0.1.0`（`b8f4e8d`）。本機 `main` 與遠端同步。
 
 ## 規範依據
 

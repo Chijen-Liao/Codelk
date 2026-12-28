@@ -12,7 +12,7 @@
 - [x] 確認追蹤檔案數後完成首次提交：`chore: initialize Codelk universal template baseline`。
 
 ### 2. 遠端與日誌連結
-- [ ] 建立遠端倉庫（如 `https://github.com`；`origin` 已設為 `https://github.com/Chijen-Liao/Codelk.git`，待建立並首次推送）。
+- [x] 建立遠端倉庫（`https://github.com/Chijen-Liao/Codelk.git`，`origin` 已設定；`main` 與 tag `v0.1.0` 已推送）。
 - [x] 補齊 `CHANGELOG.md` 底部比較連結 URL（`[Unreleased]`／`[0.1.0]` → `https://github.com/Chijen-Liao/Codelk/compare/...`）。
 
 ### 3. 核心腳本實作順序
