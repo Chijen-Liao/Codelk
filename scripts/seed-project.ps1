@@ -227,7 +227,7 @@ try {
     if (-not [System.IO.Directory]::Exists($fwTemplates)) {
         Stop-Seed ("找不到 framework 的 templates/：{0}" -f $fwTemplates)
     }
-    $excludeTop = @('README.md.example', 'README-shared.md.example', '.gitignore', 'gitignore.project.example')
+    $excludeTop = @('README.md.example', 'README-shared.md.example', 'AGENTS-shared.md.example', '.gitignore', 'gitignore.project.example')
     $sharedSeedCandidates = @('.codelk/rules/file-naming.md', '.codelk/rules/git-tag-policy.md', '.codelk/rules/powershell-standards.md', '.codelk/settings/mcp.json')
     $sharedSeedFiles = New-Object System.Collections.ArrayList
     $templateFiles = @(Get-AllFilesRelative -RootPath $fwTemplates)

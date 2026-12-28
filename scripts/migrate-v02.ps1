@@ -425,7 +425,7 @@ function Install-MigrationSkeleton {
     }
 
     # 其餘範本：剝除 .example 後僅在目標不存在時落地（不覆蓋專案自有規則）
-    $skipTop = @('README.md.example', 'README-shared.md.example', '.gitignore', 'gitignore.project.example')
+    $skipTop = @('README.md.example', 'README-shared.md.example', 'AGENTS-shared.md.example', '.gitignore', 'gitignore.project.example')
     foreach ($rel in @(Get-AllFilesRelative -RootPath $fwTemplates)) {
         if ($skipTop -contains $rel) { continue }
         $name = [System.IO.Path]::GetFileName($rel)

@@ -22,7 +22,7 @@
 5. **母版防護**：`role == "template"` 時 `seed-project.ps1`、`sync-framework.ps1`、`sync-shared.ps1` 拒絕執行（只允許 Export／派生）。
 6. **根目錄落點（rootMaps）**：派生時依 profile 的 `rootMaps` 將來源檔案 direct-copy 至目標根（來源取自母版路徑，不受 `owns`／`excludes` 限制；不參與 hoist，也不在 `templates/` 留下副本）：
    - framework：`templates/framework/.gitignore` → `.gitignore`；`templates/framework/README.md.example` → `README.md`
-   - shared：`templates/framework/.gitignore` → `.gitignore`；`templates/framework/README-shared.md.example` → `README.md`
+   - shared：`templates/framework/.gitignore` → `.gitignore`；`templates/framework/README-shared.md.example` → `README.md`；`templates/framework/AGENTS-shared.md.example` → `AGENTS.md`（與 `CLAUDE.md` 的 `@AGENTS.md` 薄包覆對齊）
    - project：無（已 owns `.gitignore`、`README.md`）
 7. **派生後驗證**：遍歷 `owns` 範圍確認無 `excludes` 命中；確認 `role.json` 無 `profiles` 與 `rootMaps` 鍵；確認 `scripts/export-role.ps1` 不在派生庫中。
 
@@ -39,4 +39,4 @@
 5. **輸出落點與覆蓋保護**：預設輸出 `dist/<role>/`（對齊 `.gitignore` 的 `dist/`），可用 `-OutDir` 自訂。目標目錄已存在且非空時預設報錯中止；明確傳入 `-Force` 才清空重建。
 6. **不執行 `git init`**：腳本只負責檔案派發與邊界驗證，不介入版本控制；版控初始化由人工或外部發布流程執行。
 
-> `rootMaps` 即上述 `.gitignore`／README 落根的唯一機制；`templates/framework/.gitignore` 不進派生庫的 `templates/`，`README*.md.example` 亦然。
+> `rootMaps` 即上述 `.gitignore`／README／AGENTS 落根的唯一機制；`templates/framework/.gitignore` 不進派生庫的 `templates/`，`README*.md.example` 與 `AGENTS-shared.md.example` 亦然。

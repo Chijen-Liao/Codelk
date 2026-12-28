@@ -57,6 +57,7 @@
 | `.codelk/scripts/lint-ps.ps1` | `templates/framework/.codelk/scripts/lint-ps.ps1.example` | 母版的靜態檢查器；`.example` 隨播種落至新專案 |
 | `docs/project/USER-GUIDE.md` | `templates/framework/docs/USER-GUIDE.md.example` | 派生 project 用的版本／播種時的版本（目前內容相同，改動時一起改） |
 | `AGENTS.md` | `templates/framework/AGENTS.md.example` | 母版入口（受控區塊為占位）／新專案範本 |
+| shared 的 `AGENTS.md` | `templates/framework/AGENTS-shared.md.example` | 僅 shared profile（rootMaps 落根）；播種與遷移時排除，不進業務專案 |
 
 **不會被帶走的東西**：`docs/MANUAL.md`、`docs/DERIVATION.md`、`docs/GETTING-STARTED.md`、`docs/MAINTAINING.md`、`scripts/export-role.ps1`、`dist/`、`plans/`、`reports/`（project 除外）、母版自身的 `AGENTS.md` 等（只在 project profile 帶走）。
 
@@ -69,7 +70,7 @@
 - **規範的 canonical 與落點**：`powershell-standards.md`、`file-naming.md`、`git-tag-policy.md` 等「每次任務必讀」的短規範放 `.codelk/rules/`（`apply-settings` 會自動索引），並同步 `templates/framework/.codelk/rules/*.example`；`seed-project` 會把模板建立的 `.codelk/settings/mcp.json`、`.codelk/rules/file-naming.md`、`.codelk/rules/git-tag-policy.md`、`.codelk/rules/powershell-standards.md` 記入 `manifest.shared.hashes`，首次 `sync-shared` 不會誤報 `Untracked Collision`。
 - 新增母版專屬文件放 `docs/` 根層（不屬任何 profile 的 owns，自然不會被帶走）；要隨派生走的放 `docs/framework/` 或 `docs/project/` 並確認 `role.json` 的 owns。
 - 改了母版 `AGENTS.md`／`templates/framework/AGENTS.md.example` 的規則索引時，兩份一起改（母版不會自動渲染）。
-- 新增或移除 `templates/framework/**` 下的檔案時要留意：`seed-project.ps1` 會把 `templates/` 全部剝 `.example` 落至新專案（排除 `README*.example`、`.gitignore`、`gitignore.project.example`）；不要把不該進新專案的檔案放進去。
+- 新增或移除 `templates/framework/**` 下的檔案時要留意：`seed-project.ps1` 會把 `templates/` 全部剝 `.example` 落至新專案（排除 `README*.example`、`AGENTS-shared.md.example`、`.gitignore`、`gitignore.project.example`）；不要把不該進新專案的檔案放進去。
 - `.codelk/bin/new-launcher-shortcuts.ps1` 是 framework 管理（由 `seed-project` 複製、`sync-framework` 推送）；改它會影響既有專案的 `.codelk/bin/` 受管檔數（目前 8 個：4 支 `start-*.ps1` + 4 支 `.codelk/bin/*.ps1`）。改 `start-vs-code.ps1` 的參數或訊息時，同步 `docs/MANUAL.md`、`docs/GETTING-STARTED.md`、`docs/project/USER-GUIDE.md` 與 `templates/framework/docs/USER-GUIDE.md.example`。
 
 ### 步驟 4：靜態檢查（改了 `.ps1`／`.ps1.example` 必做）

@@ -64,6 +64,7 @@ Codelk/
 │   │   ├── GEMINI.md.example
 │   │   ├── README.md.example            #     framework 的 README（rootMaps 落根）
 │   │   ├── README-shared.md.example     #     shared 的 README（rootMaps 落根）
+│   │   ├── AGENTS-shared.md.example     #     shared 的 AGENTS.md 資產庫說明（rootMaps 落根；與 CLAUDE.md 薄包覆對齊）
 │   │   ├── docs/USER-GUIDE.md.example   #     播種時落為專案 docs/USER-GUIDE.md（人讀起手流程）
 │   │   ├── start-claude.ps1.example
 │   │   ├── start-codex.ps1.example
@@ -124,7 +125,7 @@ Codelk/
 | `scripts/{seed-project,sync-framework,sync-shared,migrate-v02}.ps1`、`scripts/optional/` | framework |
 | `templates/framework/`、`docs/framework/`（含 `USER-GUIDE.md`） | framework |
 | `.codelk/bin/**`（`codelk-common.ps1`、`apply-settings.ps1`、`sync-models.ps1`、`new-launcher-shortcuts.ps1`） | framework（實體檔；同步由 `sync-framework.ps1` 維護） |
-| `.codelk/{rules,roles,skills}/**`、`.codelk/settings/mcp.json`、`CLAUDE.md` | shared（project 亦可用同名目錄）；`AGENTS.md`／`GEMINI.md`／`CLAUDE.md` 與 `.codelk/rules/**` 亦同時屬 framework（改 `.ps1` 時的規則入口） |
+| `.codelk/{rules,roles,skills}/**`、`.codelk/settings/mcp.json`、`AGENTS.md`、`CLAUDE.md` | shared（project 亦可用同名目錄）；`AGENTS.md`／`GEMINI.md`／`CLAUDE.md` 與 `.codelk/rules/**` 亦同時屬 framework（改 `.ps1` 時的規則入口） |
 | `src/`、`tests/`、`scripts/`、`config/`、`assets/`、`docs/project/`（含 `USER-GUIDE.md`）、`plans/`、`data/`、`output/`、`reports/`、`templates/project/`、`.codelk/**`、`.claude/`、`.codex/`、`.gemini/`、`start-*.ps1`、`AGENTS.md`、`GEMINI.md` | project |
 | `scripts/export-role.ps1` | 僅母版（三 profile 均 excludes） |
 | `docs/DERIVATION.md`、`docs/MANUAL.md`、`docs/GETTING-STARTED.md`、`docs/MAINTAINING.md` | 僅母版（不屬 docs/framework 或 docs/project，派生天然不帶走） |

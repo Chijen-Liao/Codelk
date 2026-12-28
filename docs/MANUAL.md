@@ -141,7 +141,7 @@ pwsh -NoProfile -File <framework>\scripts\sync-shared.ps1 -ProjectDir <project> 
 | profile | 職責 | 主要內容 |
 |---|---|---|
 | `framework` | 純基礎設施、不含治理內容 | `scripts/*.ps1`、`.codelk/bin/*.ps1`、`templates/**`、`docs/USER-GUIDE.md`、`AGENTS.md`、`.codelk/rules/**`（共用代理規範，改 `.ps1` 時的入口） |
-| `shared` | 跨專案共用治理資產 | `.codelk/rules/**`、`.codelk/roles/**`、`.codelk/skills/**`、`.codelk/settings/mcp.json`、`CLAUDE.md` |
+| `shared` | 跨專案共用治理資產 | `.codelk/rules/**`、`.codelk/roles/**`、`.codelk/skills/**`、`.codelk/settings/mcp.json`、`AGENTS.md`／`CLAUDE.md`（資產庫說明，`AGENTS.md` 由 `AGENTS-shared.md.example` 落根，非專案規則索引） |
 | `project` | 完整業務專案（母版快照裁切；僅維護者測試用） | 業務目錄骨架、`start-*.ps1`、`.codelk/**` SSOT、`docs/USER-GUIDE.md`；**沒有** `.codelk/manifest.json`、`.codelk/local/` 與 `.claude/.codex/.gemini` 初始殼（見第 4 節） |
 
 > 開新業務專案請用 framework 的 `seed-project.ps1`（第 4 節），不要用 `export-role.ps1 -Role project`。
@@ -234,7 +234,7 @@ pwsh -NoProfile -File scripts/export-role.ps1 -Role <framework|shared|project> [
 
 - `docs/DERIVATION.md`、`docs/MANUAL.md`、`docs/GETTING-STARTED.md`、`docs/MAINTAINING.md`（位於 `docs/` 根層，不屬任何角色 owns）。
 - `scripts/export-role.ps1`、`dist/`、`plans/`、`reports/`（project 除外：`plans/`、`reports/` 屬 project）。
-- 母版自身 `STRUCTURE.md`／`ARCHITECTURE.md`／`README.md` 只在 project profile 帶走（framework／shared 有自己的 rootMaps README）；`AGENTS.md`／`CLAUDE.md`／`GEMINI.md` 現在 framework 與 project 都會帶走（framework 的 `.ps1` 修改者也需要規則入口）。
+- 母版自身 `STRUCTURE.md`／`ARCHITECTURE.md`／`README.md` 只在 project profile 帶走（framework／shared 有自己的 rootMaps README）；`AGENTS.md`／`CLAUDE.md`／`GEMINI.md` 現在 framework 與 project 都會帶走（framework 的 `.ps1` 修改者也需要規則入口），shared 則由 `templates/framework/AGENTS-shared.md.example` 落根自己的 `AGENTS.md`（資產庫說明），讓 shared 的 `CLAUDE.md`（`@AGENTS.md` 薄包覆）有對應入口。
 
 ### 輸出範例
 
@@ -270,7 +270,7 @@ pwsh -NoProfile -File <framework>\scripts\seed-project.ps1 -TargetDir <path> [-F
 
 1. 驗證上游 `role = framework`、讀取 `VERSION` 作為基準版本。
 2. 建立標準骨架目錄（`src`、`tests`、`scripts`、`config`、`assets`、`docs`、`plans`、`data/raw`、`data/processed`、`output`、`reports`、`templates` 與 `.codelk/*`）並在各目錄放 `.gitkeep`。
-3. 鏡像 framework `templates/`：剝除 `.example` 後落至專案（`.claude/settings.json`、`.codex/config.toml`、`.gemini/settings.json`、`AGENTS.md`、`CLAUDE.md`、`GEMINI.md`、`docs/USER-GUIDE.md`、`.codelk/rules/file-naming.md`、`.codelk/rules/git-tag-policy.md`、`.codelk/rules/powershell-standards.md`、`.codelk/rules/domain-rules.md`、`.codelk/rules/project-rules.md`、`.codelk/settings/mcp.json`、`.codelk/local/secrets.env`、`.codelk/local/models-cache.json`、`.codelk/scripts/lint-ps.ps1`、`.codelk/skills/...`、`.codelk/agents/...`、`.codelk/commands/...`）；排除 framework 專屬的 `README.md.example`、`README-shared.md.example`、`.gitignore`、`gitignore.project.example`。
+3. 鏡像 framework `templates/`：剝除 `.example` 後落至專案（`.claude/settings.json`、`.codex/config.toml`、`.gemini/settings.json`、`AGENTS.md`、`CLAUDE.md`、`GEMINI.md`、`docs/USER-GUIDE.md`、`.codelk/rules/file-naming.md`、`.codelk/rules/git-tag-policy.md`、`.codelk/rules/powershell-standards.md`、`.codelk/rules/domain-rules.md`、`.codelk/rules/project-rules.md`、`.codelk/settings/mcp.json`、`.codelk/local/secrets.env`、`.codelk/local/models-cache.json`、`.codelk/scripts/lint-ps.ps1`、`.codelk/skills/...`、`.codelk/agents/...`、`.codelk/commands/...`）；排除 framework 專屬的 `README.md.example`、`README-shared.md.example`、`AGENTS-shared.md.example`、`.gitignore`、`gitignore.project.example`。
 4. 以 `templates/gitignore.project.example` 生成專案根 `.gitignore`（根錨定忽略 `/.codelk/local/`、`/.claude/`、`/.codex/`、`/.gemini/`、`dist/`），並複製 framework 根 `.gitattributes`。
 5. 複製實體機制檔：`templates/start-*.ps1.example` → 專案根 `start-*.ps1`；framework `.codelk/bin/*.ps1` → 專案 `.codelk/bin/`（含 `new-launcher-shortcuts.ps1`）。
 6. 生成單一角色的 `role.json`（`"role": "project"`）。
@@ -535,7 +535,7 @@ pwsh -NoProfile -File <framework>\scripts\sync-shared.ps1 -ProjectDir <project> 
 - **受管範圍（檔案級白名單）**：`.codelk/rules/**`、`.codelk/roles/**`、`.codelk/skills/**`、`.codelk/settings/mcp.json`（自動排除 `.gitkeep`）。
 - 由 framework 模板建立、且屬 shared 白名單的檔案（`.codelk/settings/mcp.json`、`.codelk/rules/file-naming.md`、`.codelk/rules/git-tag-policy.md`、`.codelk/rules/powershell-standards.md`）在 `seed-project` 時已記入 `manifest.shared.hashes`；`sync-shared` 首次執行時若內容相同會直接 adopt 更新，不會誤報 `Untracked Collision`。
 - **不干擾專案自有資產**：只比對「上游清單 ∪ `manifest.shared.hashes`」，**不掃描**白名單外的檔案；專案自有的 `.codelk/rules/*.md`、`.codelk/skills/*` 不會被刪或覆蓋。
-- 不觸碰 shared 自身的 `CLAUDE.md`、`VERSION`、`role.json`、`LICENSE`、`CHANGELOG.md`、`.gitattributes`。
+- 不觸碰 shared 自身的 `CLAUDE.md`、`AGENTS.md`、`VERSION`、`role.json`、`LICENSE`、`CHANGELOG.md`、`.gitattributes`。
 - `-SourceName`：寫入 `manifest.shared.name`；未指定時取 shared `role.json` 的 `name`（非通用名稱時），否則取來源資料夾名。
 - 更新 manifest 的 `shared` 區塊（保留 `framework` 與其他欄位）。
 - **SYNCED 後自動聯動**：於釋放鎖前以 `-LockHeld` 呼叫 `.codelk/bin/apply-settings.ps1` 刷新 `AGENTS.md` 索引與三工具設定；輸出多一行 `Render    : OK`（失敗為 `WARNING` 並回傳 exit 1，但資產已提交）。

@@ -1,0 +1,30 @@
+# Codelk Shared（共用資產庫）
+
+本倉庫是 Codelk 體系的 **shared（共用資產）倉庫**，用來集中維護跨專案共用的規則、角色、技能與 MCP 定義。它**不是可執行的業務專案**：沒有啟動器（`start-*.ps1`）、沒有三工具運行殼（`.claude/`、`.codex/`、`.gemini/`），也沒有 `.codelk/local/` 與 `.codelk/manifest.json`。
+
+## 這個倉庫的角色
+
+- 它是 `sync-shared.ps1` 的**上游**：由 framework 倉庫執行 `pwsh -NoProfile -File <framework>\scripts\sync-shared.ps1 -ProjectDir <專案> -SharedDir <本倉庫>`，把受管範圍內的資產同步進各業務專案，並記入專案的 `.codelk/manifest.json` 的 `shared` 區塊（名稱、版本、Hash）。
+- 業務專案對來自 shared 的資產是**唯讀消費**；要改規則、角色或技能，在本倉庫修改並更新 `CHANGELOG.md`／`VERSION` 後，再由各專案執行 `sync-shared.ps1` 拉取更新。
+
+## 受管範圍（會同步到專案的檔案）
+
+- `.codelk/rules/**`：跨專案共用、每次任務必讀的規則（例如 `file-naming.md`、`git-tag-policy.md`、`powershell-standards.md`）
+- `.codelk/roles/**`：角色規範（預留，不列入 `AGENTS.md` 預設索引）
+- `.codelk/skills/**`：共用技能
+- `.codelk/settings/mcp.json`：工具中立的 MCP 定義（`${VAR}` 佔位符）
+
+不屬於受管範圍、不會被同步的：`role.json`、`README.md`、`CLAUDE.md`、`VERSION`、`LICENSE`、`CHANGELOG.md`、`.gitattributes`、`.gitignore`。
+
+## 規則索引
+
+本倉庫的 `.codelk/rules/` 目前包含：
+
+- `.codelk/rules/file-naming.md`：檔案命名與讀者區隔（全大寫＝人讀、全小寫 kebab-case＝代理讀）
+- `.codelk/rules/git-tag-policy.md`：發版與 Git tag 規範
+- `.codelk/rules/powershell-standards.md`：PowerShell 5.1+ 相容與跨語系防呆（修改 `.ps1` 前必讀；本倉庫本身不含 `.ps1` 腳本）
+
+## 注意
+
+- 金鑰與端點**不得**寫進本倉庫或任何受管檔案（`.codelk/local/secrets.env` 只屬於業務專案）。
+- 本倉庫的目錄佈局是母版 `role = shared` 的派生結果；`owns`／`excludes` 定義見 `role.json`。

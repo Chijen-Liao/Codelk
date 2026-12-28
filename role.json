@@ -89,7 +89,6 @@
         ".claude/",
         ".codex/",
         ".gemini/",
-        "AGENTS.md",
         "start-*.ps1",
         "framework.json",
         "README.md",
@@ -97,7 +96,8 @@
       ],
       "rootMaps": {
         "templates/framework/.gitignore": ".gitignore",
-        "templates/framework/README-shared.md.example": "README.md"
+        "templates/framework/README-shared.md.example": "README.md",
+        "templates/framework/AGENTS-shared.md.example": "AGENTS.md"
       }
     },
     "project": {

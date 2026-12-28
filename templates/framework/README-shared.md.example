@@ -1,3 +1,29 @@
 # Codelk Shared（shared profile）
 
 共用資產倉：跨專案共享的規則、角色規範、技能與 MCP 定義。
+
+## 這個倉庫是什麼
+
+- **不是業務專案**：沒有啟動器（`start-*.ps1`）、沒有 `.claude/`／`.codex/`／`.gemini/` 運行殼，也沒有 `.codelk/local/` 與 `.codelk/manifest.json`。
+- 是業務專案的**共用資產上游**：由 framework 的 `scripts/sync-shared.ps1` 把受管資產同步進各專案，並記錄於專案的 `.codelk/manifest.json`（`shared` 區塊）。
+
+## 目錄
+
+| 路徑 | 用途 |
+|---|---|
+| `.codelk/rules/**` | 跨專案共用規則（每次任務必讀） |
+| `.codelk/roles/**` | 角色規範（預留） |
+| `.codelk/skills/**` | 共用技能 |
+| `.codelk/settings/mcp.json` | 工具中立 MCP 定義（`${VAR}` 佔位符） |
+| `AGENTS.md`／`CLAUDE.md` | 代理入口與薄包覆（說明本倉庫用途與受管範圍） |
+| `role.json`、`VERSION`、`CHANGELOG.md`、`LICENSE`、`.gitattributes` | 身分、版本與變更紀錄（僅本倉庫，不同步到專案） |
+
+## 用法
+
+在 framework 倉庫執行：
+
+```powershell
+pwsh -NoProfile -File <framework>\scripts\sync-shared.ps1 -ProjectDir <專案> -SharedDir <本倉庫>
+```
+
+修改共用資產後請更新 `CHANGELOG.md`（發版時另更新 `VERSION`），再讓各專案同步。
