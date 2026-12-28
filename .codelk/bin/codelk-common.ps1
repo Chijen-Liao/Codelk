@@ -13,7 +13,7 @@ $ErrorActionPreference = 'Stop'
 $script:Utf8NoBom = [System.Text.UTF8Encoding]::new($false)
 $script:AcquiredLock = $false
 $script:LockPath = ''
-$script:RendererVersion = '1.1.2'
+$script:RendererVersion = '1.1.3'
 $script:ManagedStart = '<!-- CODELK:MANAGED:START -->'
 $script:ManagedEnd = '<!-- CODELK:MANAGED:END -->'
 
@@ -386,6 +386,64 @@ function Get-CodexGatewayConfig {
     return [pscustomobject]@{ Model = $model; BaseUrl = $baseUrl }
 }
 
+function Split-CodexManagedBlock {
+    # 把 Codex 受控區塊（# CODELK:MANAGED:START/END 之間）拆成：
+    #   Normalized：渲染器擁有的區段（START + 受控區段 + END），用於計算受控內容雜湊；
+    #   Foreign   ：工具執行期插入區塊內的外來表（例如 Codex CLI 的 [tui]），重寫時搬出區塊外保留。
+    # 受控區段判定：表頭為 [model_providers.codelk]、[projects."<root>"]（不分大小寫），或 [mcp_servers.*]。
+    param([string]$BlockText, [string]$Root)
+    $sMarker = '# CODELK:MANAGED:START'
+    $eMarker = '# CODELK:MANAGED:END'
+    $text = ($BlockText -replace "`r`n", "`n")
+    $sIdx = $text.IndexOf($sMarker, [System.StringComparison]::Ordinal)
+    $eIdx = $text.IndexOf($eMarker, [System.StringComparison]::Ordinal)
+    if ($sIdx -lt 0 -or $eIdx -lt 0 -or $eIdx -lt $sIdx) {
+        return [pscustomobject]@{ Normalized = $text; Foreign = @() }
+    }
+    $inner = $text.Substring($sIdx + $sMarker.Length, $eIdx - ($sIdx + $sMarker.Length))
+    $rootEsc = $Root.ToLowerInvariant().Replace('\', '\\').Replace('"', '\"')
+    $projectsHeader = '[projects."' + $rootEsc + '"]'
+    $lines = @($inner -split "`n")
+    $groups = New-Object System.Collections.ArrayList
+    $foreign = New-Object System.Collections.ArrayList
+    $cur = New-Object System.Collections.ArrayList
+    $curForeign = $false
+    $flush = {
+        if ($cur.Count -gt 0) {
+            $s = 0
+            while ($s -lt $cur.Count -and $cur[$s].Trim().Length -eq 0) { $s++ }
+            $e = $cur.Count - 1
+            while ($e -ge $s -and $cur[$e].Trim().Length -eq 0) { $e-- }
+            if ($e -ge $s) {
+                $body = @(); for ($i = $s; $i -le $e; $i++) { $body += $cur[$i] }
+                if ($curForeign) { [void]$foreign.Add(($body -join "`n")) }
+                else { [void]$groups.Add(($body -join "`n")) }
+            }
+        }
+        $cur.Clear()
+    }
+    foreach ($line in $lines) {
+        $t = $line.Trim()
+        if ($t.StartsWith('[')) {
+            & $flush
+            $curForeign = -not (($t -eq '[model_providers.codelk]') -or ($t -ieq $projectsHeader) -or $t.StartsWith('[mcp_servers.') -or $t.StartsWith('[[mcp_servers.'))
+        }
+        [void]$cur.Add($line)
+    }
+    & $flush
+    $bodyText = ($groups.ToArray() -join "`n`n")
+    return [pscustomobject]@{
+        Normalized = ($sMarker + "`n" + $bodyText + "`n" + $eMarker)
+        Foreign    = [string[]]$foreign.ToArray()
+    }
+}
+
+function Get-CodexManagedBlockNormalized {
+    # 回傳 Codex 受控區塊的標準化文字（排除工具插入區塊內的外來表），用於受控內容雜湊。
+    param([string]$BlockText, [string]$Root)
+    return (Split-CodexManagedBlock -BlockText $BlockText -Root $Root).Normalized
+}
+
 function ConvertTo-IsoUtc {
     param([datetime]$Time)
     return $Time.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
@@ -697,6 +755,9 @@ function Test-RenderFresh {
                 } else {
                     $blockText = $codexText.Substring($ts, $te - $ts + '# CODELK:MANAGED:END'.Length)
                     $blockText = $blockText -replace "`r`n", "`n"
+                    # 工具執行期可能把自己的 TOML 表插進受控區塊內（例如 Codex CLI 的 [tui]）；
+                    # 只比對渲染器擁有的區段，外來表不算受控內容變更。
+                    $blockText = Get-CodexManagedBlockNormalized -BlockText $blockText -Root $script:Root
                     $topStart = '# CODELK:MANAGED:TOP:START'
                     $topEnd = '# CODELK:MANAGED:TOP:END'
                     $tts = $codexText.IndexOf($topStart, [System.StringComparison]::Ordinal)

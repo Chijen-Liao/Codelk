@@ -605,6 +605,13 @@ function Render-CodexConfig {
         Stop-Apply '.codex/config.toml 受控區塊格式錯誤：找到 END 但找不到 START。'
     }
 
+    # 舊受控區塊內可能被工具插入了外來表（例如 Codex CLI 的 [tui]）；重寫時搬到區塊之外保留。
+    # 若區塊外已有同名表頭（工具在別處也寫了同一個表），不重複附加，避免 TOML 重複表名。
+    $foreignBlocks = @()
+    if ($sIdx -ge 0) {
+        $oldBlock = $updatedTop.Substring($sIdx, ($eIdx + $script:TomlManagedEnd.Length) - $sIdx)
+        $foreignBlocks = @((Split-CodexManagedBlock -BlockText $oldBlock -Root $script:Root).Foreign)
+    }
     if ($sIdx -ge 0) {
         $tail = $eIdx + $script:TomlManagedEnd.Length
         $updated = $updatedTop.Substring(0, $sIdx) + $block + $updatedTop.Substring($tail)
@@ -614,6 +621,29 @@ function Render-CodexConfig {
             $updated = $trimmed + $oldNl + $oldNl + $block + $oldNl
         } else {
             $updated = $block + $oldNl
+        }
+    }
+    if ($foreignBlocks.Count -gt 0) {
+        $append = New-Object System.Collections.ArrayList
+        foreach ($fb in $foreignBlocks) {
+            $fbLines = @($fb -split "`n")
+            $hdr = ''
+            foreach ($fl in $fbLines) {
+                if ($fl.Trim().StartsWith('[')) { $hdr = $fl.Trim(); break }
+            }
+            $already = $false
+            if ($hdr.Length -gt 0) {
+                foreach ($ul in @($updated -split "`n")) {
+                    if ($ul.Trim() -eq $hdr) { $already = $true; break }
+                }
+            }
+            if (-not $already) { [void]$append.Add($fb) }
+        }
+        if ($append.Count -gt 0) {
+            $foreignText = ($append.ToArray() -join ($oldNl + $oldNl))
+            if ($oldNl -ne "`n") { $foreignText = $foreignText -replace "`n", $oldNl }
+            $trimmed = $updated.TrimEnd([char[]]@("`r", "`n"))
+            $updated = $trimmed + $oldNl + $oldNl + $foreignText + $oldNl
         }
     }
 
