@@ -67,15 +67,17 @@ Audit     : PASS
 
 **常見卡點**：目標目錄已存在且非空時會中止；確定重建請加 `-Force`（會先清空目標目錄）。
 
-## 步驟 3（可選）：派生 shared
+## 步驟 3（可選，但建議）：派生 shared
 
-只有想從共用倉庫拉規則、角色、技能與 `mcp.json` 時才需要：
+shared 是一份**共用資產庫**（v9 的 `Codelk-Ecosystem`）：集中放跨專案共用的規則、角色、技能與 MCP 定義。它不是可執行的業務專案（沒有啟動器、三工具運行殼與 `.codelk/local/`），只作為 `sync-shared.ps1` 的上游。
 
 ```powershell
 pwsh -NoProfile -File scripts/export-role.ps1 -Role shared
 ```
 
-不派生 shared 也能起步：播種出的專案會自帶兩份範例規則。
+**專案如何「使用」shared（複製，不是連線）**：`sync-shared.ps1` 把 shared 的受管資產（`.codelk/rules/**`、`.codelk/roles/**`、`.codelk/skills/**`、`.codelk/settings/mcp.json`）**複製**到專案自己的 `.codelk/`，並把來源名稱／版本／Hash 寫入專案的 `.codelk/manifest.json` 的 `shared` 區塊。同步完成後專案自給自足，shared 倉庫移走或離線都不影響專案啟動。
+
+不派生 shared 也能起步：播種出的專案會自帶三份共用規則與空的 `mcp.json`；之後要接上 shared 見步驟 7「接 shared／接收 shared 更新」。
 
 ## 步驟 4：播種業務專案
 
@@ -173,9 +175,16 @@ pwsh -NoProfile -File start-vs-code.ps1
   把輸出放到母版之外；預設的 `dist/` 被 `.gitignore` 忽略，且 `-Force` 會清空重建。
 - 日常操作看專案內的 `docs/USER-GUIDE.md`（規則／MCP 變更要跑 `apply-settings.ps1`；
   模型清單用 `.codelk/bin/sync-models.ps1`）。
-- 要接 shared：在 framework 倉庫執行
-  `pwsh -NoProfile -File scripts/sync-shared.ps1 -ProjectDir E:\MyProject -SharedDir <shared>`。
-  `seed-project` 已把模板建立的共享檔（`mcp.json`、`file-naming.md`、`git-tag-policy.md`、`powershell-standards.md`）記入 `manifest.shared.hashes`，首次同步不會誤報 `Untracked Collision`；若內容與 shared 不同則依一般衝突規則處理（`-Force <relPath>` 可覆寫）。
+- **接 shared／接收 shared 更新**（由 framework 倉庫執行；`<shared>` 是派生出的 shared 路徑，例如 `E:\Codelk-Shared` 或 `dist\shared`）：
+
+  ```powershell
+  pwsh -NoProfile -File scripts/sync-shared.ps1 -ProjectDir E:\MyProject -SharedDir <shared>
+  ```
+
+  - **第一次同步＝接上 shared**：把 shared 的共用規則／角色／技能／`mcp.json` 複製進專案的 `.codelk/`，並在 `.codelk/manifest.json` 的 `shared` 區塊記下 `name`、`source`、`version`、`hashes`（這是目前唯一的「訂閱紀錄」）。內容與專案既有檔相同時 `Written : 0`，仍會顯示 `SYNCED` 並填上 manifest。
+  - **之後 shared 更新**：在母版改 `.codelk/rules/**` 等 shared 來源 → 重新派生 shared（`pwsh -NoProfile -File scripts/export-role.ps1 -Role shared`）→ 對每個已接上 shared 的專案再跑一次同一條 `sync-shared.ps1`。有變更會 `SYNCED` 並自動重建 `AGENTS.md` 與三工具設定（`Render : OK`）；沒變會 `UP-TO-DATE`。多個專案各自跑一次即可。
+  - **專案自有檔不受影響**：`.codelk/rules/domain-rules.md`、`.codelk/rules/project-rules.md` 等不在 shared 受管清單，不會被覆蓋或刪除；專案手改過 shared 受管檔則會以 `CONFLICT ... [Local Modified]` 中止（磁碟不動），確認要採用 shared 版時加 `-Force <relPath>`。
+  - `seed-project` 已把模板建立的共享檔（`mcp.json`、`file-naming.md`、`git-tag-policy.md`、`powershell-standards.md`）記入 `manifest.shared.hashes`，首次同步不會誤報 `Untracked Collision`。
 - 母版更新後：重新派生 framework，再在 framework 倉庫執行
   `pwsh -NoProfile -File scripts/sync-framework.ps1 -ProjectDir E:\MyProject`。
 - 其他工具：`scripts/optional/install-global.ps1 -Preview`（可選全域設定）、

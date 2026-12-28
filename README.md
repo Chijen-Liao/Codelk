@@ -61,6 +61,8 @@ pwsh -NoProfile -File start-claude.ps1
 > 直接派生出的 project 沒有 `manifest.json` 與 `.codelk/local/`，不能同步也不能直接啟動。
 > 該 profile 僅供母版維護者驗證／測試；兩者對照見 [docs/GETTING-STARTED.md](docs/GETTING-STARTED.md) 末節。
 
+**shared 生態怎麼用**：shared 是共用資產庫（非可執行的業務專案，沒有啟動器／運行殼／`manifest.json`）。專案不是「連線」到 shared，而是由 framework 端執行 `sync-shared.ps1 -ProjectDir <專案> -SharedDir <shared>` 把受管資產（`.codelk/rules/**`、`.codelk/roles/**`、`.codelk/skills/**`、`.codelk/settings/mcp.json`）**複製**進專案 `.codelk/`，並在專案 `.codelk/manifest.json` 的 `shared` 區塊記下來源／版本／Hash（第一次同步＝接上；之後 shared 更新再跑同一條命令即可）。詳細生命週期見 [docs/MANUAL.md](docs/MANUAL.md) 第 8 節與 [docs/GETTING-STARTED.md](docs/GETTING-STARTED.md) 步驟 3、7。
+
 派生規則與限制見 [docs/DERIVATION.md](docs/DERIVATION.md)；`role == "template"` 時 `seed-project.ps1`／`sync-*.ps1` 拒絕執行，只允許派生。
 
 ## 命名約定

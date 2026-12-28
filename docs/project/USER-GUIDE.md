@@ -99,7 +99,10 @@ pwsh -NoProfile -File <framework>\scripts\sync-framework.ps1 -ProjectDir <本專
 pwsh -NoProfile -File <framework>\scripts\sync-shared.ps1 -ProjectDir <本專案> -SharedDir <shared>
 ```
 
-- 受管檔（`start-*.ps1`、`.codelk/bin/*.ps1`、`.codelk/rules/**` 等）不要手動修改；改了會在下次同步被偵測為 `Local Modified` 衝突。
+- **shared 是怎麼被「使用」的**：shared 是一份共用資產庫（不是可執行專案），`sync-shared` 把它的受管資產（`.codelk/rules/**`、`.codelk/roles/**`、`.codelk/skills/**`、`.codelk/settings/mcp.json`）**複製**進本專案的 `.codelk/`，並在 `.codelk/manifest.json` 的 `shared` 區塊記下來源名稱／版本／Hash。之後專案自給自足，shared 倉庫移走或離線都不影響啟動。
+- **第一次同步**＝接上 shared（即使內容相同、`Written : 0` 也會 `SYNCED` 並填上 manifest）；**之後 shared 更新**＝由 framework 端再跑一次同一條命令（有變更 `SYNCED` 並自動重建 `AGENTS.md` 與三工具設定；沒變 `UP-TO-DATE`）。
+- 受管檔（`start-*.ps1`、`.codelk/bin/*.ps1`、`.codelk/rules/**` 等）不要手動修改；改了會在下次同步被偵測為 `Local Modified` 衝突，需 `-Force <relPath>` 才能採用上游版。
+- 專案自有檔（`.codelk/rules/domain-rules.md`、`project-rules.md`、`src/` 等）不在 shared 受管清單，同步不會覆蓋或刪除。
 - `sync-shared` 成功後會自動重建渲染；`sync-framework` 更新機制檔後可手動跑一次 `apply-settings.ps1` 或直接啟動（啟動器自動重建）。
 - `seed-project` 會把模板建立的共享檔（`.codelk/settings/mcp.json`、`.codelk/rules/file-naming.md`、`.codelk/rules/git-tag-policy.md`、`.codelk/rules/powershell-standards.md`）記入 `.codelk/manifest.json` 的 `shared.hashes`，所以第一次 `sync-shared` 不會誤報 `Untracked Collision`；若內容與 shared 不同，會以 `Local Modified` 或 normal 更新處理。
 

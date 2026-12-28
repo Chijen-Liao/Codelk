@@ -501,6 +501,20 @@ Mode        : full
 
 兩條通道都由 **framework 倉庫**的 `scripts/` 執行（framework 擁有兩支同步器），把上游內容推到 project。**shared 不是同步者**，只是被 `sync-shared.ps1 -SharedDir` 指向的上游。
 
+### shared 生態：專案如何「使用」shared（實體複製模型）
+
+- **複製，不是連線**：`sync-shared.ps1` 把 shared 的受管資產（`.codelk/rules/**`、`.codelk/roles/**`、`.codelk/skills/**`、`.codelk/settings/mcp.json`）**複製**進專案自己的 `.codelk/`，並把來源寫入專案 `.codelk/manifest.json` 的 `shared` 區塊（`name`／`source`／`version`／`hashes`）；之後專案自給自足，shared 倉庫移走或離線都不影響專案啟動（v9 的「實體 Vendoring／自包含運行」）。
+- **shared 倉庫本身不是可執行專案**：沒有 `start-*.ps1`、`.claude/.codex/.gemini` 運行殼、`.codelk/local/` 與 `manifest.json`；它只當上游，且有自己一份 `AGENTS.md`／`README.md` 說明用途（`templates/framework/AGENTS-shared.md.example`／`README-shared.md.example` 落根）。
+- **第一次 `sync-shared`＝訂閱**：目前沒有獨立的「訂閱設定檔」；成功的第一次同步後，`.codelk/manifest.json` 的 `shared` 區塊就是訂閱紀錄（專案端可用 `name`、`version`、`hashes` 判斷來源與版本）。即使內容與既有檔相同（`Written : 0`），仍會 `SYNCED` 並填入該區塊。
+- **更新生命週期（0 → N）**：
+  1. 母版新增／修改共用資產（`.codelk/rules/**`、`.codelk/skills/**`、`.codelk/roles/**`、`.codelk/settings/mcp.json`）。
+  2. 重新派生 shared：`pwsh -NoProfile -File scripts/export-role.ps1 -Role shared`（長期倉庫用 `-OutDir`）。
+  3. 由 framework 端對每個已接上 shared 的專案執行 `sync-shared.ps1 -ProjectDir <專案> -SharedDir <shared>`；有變更 → `SYNCED` 並自動重建渲染（`Render : OK`）；無變更 → `UP-TO-DATE`。
+  4. 專案自身持續開發（`git commit`）不影響 shared 同步；同步只碰 shared 受管檔，專案自有的 `domain-rules.md`、`project-rules.md`、`src/` 等不受影響。
+- **多專案**：一份 shared 上游、每個專案各自複製一份；每個專案各跑一次 `sync-shared.ps1`。目前 `manifest.json` 只有單一 `shared` 區塊，不支援多個 shared 來源（要合併成一個 shared 倉庫）。
+- **版本號**：shared 的 `VERSION`／`CHANGELOG.md` 目前與母版共用（`role.json` 的 shared owns 含兩者）；內容變了但版號相同時，`sync-shared` 仍會因 Hash 不同而 `SYNCED`。發版時依 `.codelk/rules/git-tag-policy.md` 更新 `VERSION` 與 `CHANGELOG.md`。
+- **`shared` 倉庫的開發**：母版是唯一真實來源時，改母版後重派生（模式 A）；若把 shared 當長期獨立倉庫（v9 的 `Codelk-Ecosystem`，模式 B），在該倉庫 `git init` 並直接維護 `.codelk/rules/**` 等，**不要再對它跑 `export-role.ps1 -Force`**（會清掉 `.git` 與 commit）。
+
 ### 共同契約（兩通道相同）
 
 1. 驗證上游 `role`（framework 或 shared）與目標 `role = project`（`sync-framework` 亦接受 `shared`）。

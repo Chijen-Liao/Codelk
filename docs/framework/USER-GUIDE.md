@@ -126,6 +126,14 @@ ERROR: 同步中止：1 項衝突未覆寫（可用 -Force <relPath> 或 -ForceA
 
 **目的**：把 shared 的規則、角色、技能與 `mcp.json` 推送到專案，並自動重建渲染。
 
+**shared 是什麼、怎麼用**：
+
+- shared 是一份**共用資產庫**（不是可執行的業務專案，沒有啟動器／運行殼／`manifest.json`）；由母版 `export-role.ps1 -Role shared` 派生（長期倉庫用 `-OutDir`）。
+- 專案「使用」shared 的方式是**複製**而非連線：本步驟把 shared 的受管資產複製進專案 `.codelk/`，並在專案 `.codelk/manifest.json` 的 `shared` 區塊記下來源名稱／版本／Hash（這就是目前的「訂閱紀錄」）。同步後專案自給自足，shared 移走或離線不影響啟動。
+- **第一次同步**＝接上 shared（即使內容相同、`Written : 0` 也會 `SYNCED` 並填入 manifest 的 `shared` 區塊）。
+- **shared 之後更新**：在母版改 `.codelk/rules/**` 等 → 重新派生 shared → 對每個專案再跑一次本步驟；有變更 `SYNCED` 並自動重建渲染，沒變 `UP-TO-DATE`。多個專案各跑一次即可；一份 shared 對應多個專案複本，目前 manifest 只有單一 `shared` 區塊（不支援多來源）。
+- shared 目前內容很薄（三份規則、空 `roles/`、`skills/`、`mcp.json`），第一次同步主要會看到 `manifest.shared` 被填上；等你往 shared 加規則／技能，專案同步後才看得到新增。
+
 ```powershell
 pwsh -NoProfile -File scripts/sync-shared.ps1 -ProjectDir E:\MyProject -SharedDir E:\Codelk-Shared
 ```
