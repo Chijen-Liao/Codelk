@@ -109,7 +109,7 @@ Shortcuts  : 5 file(s)
 > 但沒有 `.codelk/manifest.json` 與 `.codelk/local/`，不能直接使用，也不能接收同步。
 > 兩者差別見本文末「派生 vs 播種」。
 >
-> 目標目錄非空時需加 `-Force`；目標不可指向母版。
+> 目標目錄非空時需加 `-Force`；目標不可指向母版。`-Force` 清空目錄前會先清除唯讀屬性（Codex CLI 的 `.codex/.tmp/plugins` 會留下唯讀的 git pack 檔）；若目標內有檔案正被程式（VS Code／Codex／終端機）開著，仍會清不掉並中止，請先關閉該程式。
 
 ## 步驟 5：填入金鑰
 

@@ -263,7 +263,7 @@ pwsh -NoProfile -File <framework>\scripts\seed-project.ps1 -TargetDir <path> [-F
 |---|---|---|
 | `-TargetDir` | 是 | 目標專案目錄 |
 | `-FrameworkDir` | 否 | framework 倉庫根；預設為本腳本 `scripts/` 的上一層 |
-| `-Force` | 否 | 目標目錄已存在且非空時清空重建 |
+| `-Force` | 否 | 目標目錄已存在且非空時清空重建（清空前先清除唯讀屬性；仍有檔案被程式占用時中止並提示關閉該程式） |
 | `-NoShortcuts` | 否 | 略過啟動器捷徑（`start-*.lnk`）生成 |
 
 ### 做了什麼

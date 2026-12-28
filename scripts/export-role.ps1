@@ -66,6 +66,22 @@ function ConvertTo-NormPath {
     return $p
 }
 
+function Remove-DirectoryTree {
+    # 遞迴刪除目錄；先清除 ReadOnly 屬性（Codex CLI 的 plugin git clone 會留下唯讀的 pack 檔，
+    # .NET 的 Directory.Delete($path, $true) 遇到唯讀檔會直接拋 UnauthorizedAccessException）。
+    param([string]$Path)
+    if (-not [System.IO.Directory]::Exists($Path)) { return }
+    foreach ($f in [System.IO.Directory]::GetFiles($Path, '*', [System.IO.SearchOption]::AllDirectories)) {
+        try {
+            $attr = [System.IO.File]::GetAttributes($f)
+            if (($attr -band [System.IO.FileAttributes]::ReadOnly) -ne 0) {
+                [System.IO.File]::SetAttributes($f, ($attr -band (-bnot [System.IO.FileAttributes]::ReadOnly)))
+            }
+        } catch { }
+    }
+    [System.IO.Directory]::Delete($Path, $true)
+}
+
 function Join-RelPath {
     param(
         [string]$Base,
@@ -261,7 +277,11 @@ if ([System.IO.Directory]::Exists($outPath)) {
         if (-not $Force) {
             Stop-Export ("目標目錄已存在且非空：{0}（如確定清空重建請加 -Force）" -f $outPath)
         }
-        [System.IO.Directory]::Delete($outPath, $true)
+        try {
+            Remove-DirectoryTree -Path $outPath
+        } catch {
+            Stop-Export ("無法清空輸出目錄：{0}（{1}）；請先關閉佔用該目錄的程式後再試。" -f $outPath, $_.Exception.Message)
+        }
     } else {
         [System.IO.Directory]::Delete($outPath, $false)
     }

@@ -146,6 +146,22 @@ function Ensure-Dir {
     }
 }
 
+function Remove-DirectoryTree {
+    # 遞迴刪除目錄；先清除 ReadOnly 屬性（Codex CLI 的 plugin git clone 會留下唯讀的 pack 檔，
+    # .NET 的 Directory.Delete($path, $true) 遇到唯讀檔會直接拋 UnauthorizedAccessException）。
+    param([string]$Path)
+    if (-not [System.IO.Directory]::Exists($Path)) { return }
+    foreach ($f in [System.IO.Directory]::GetFiles($Path, '*', [System.IO.SearchOption]::AllDirectories)) {
+        try {
+            $attr = [System.IO.File]::GetAttributes($f)
+            if (($attr -band [System.IO.FileAttributes]::ReadOnly) -ne 0) {
+                [System.IO.File]::SetAttributes($f, ($attr -band (-bnot [System.IO.FileAttributes]::ReadOnly)))
+            }
+        } catch { }
+    }
+    [System.IO.Directory]::Delete($Path, $true)
+}
+
 try {
     # ---------------- 1. 上游 framework 驗證 ----------------
     if ([string]::IsNullOrWhiteSpace($FrameworkDir)) {
@@ -184,7 +200,11 @@ try {
             if (-not $Force) {
                 Stop-Seed ("目標目錄已存在且非空：{0}（如確定清空重建請加 -Force）" -f $target)
             }
-            [System.IO.Directory]::Delete($target, $true)
+            try {
+                Remove-DirectoryTree -Path $target
+            } catch {
+                Stop-Seed ("無法清空目標目錄：{0}（{1}）；請先關閉佔用該目錄的程式（例如 VS Code／Codex／終端機）後再試。" -f $target, $_.Exception.Message)
+            }
         } else {
             [System.IO.Directory]::Delete($target, $false)
         }

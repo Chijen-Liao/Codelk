@@ -57,7 +57,7 @@ Shortcuts  : 5 file(s)
 **驗收**：倒數第二行是 `Render     : OK`、最後一行是 `Shortcuts  : 5 file(s)`（`-NoShortcuts` 時為 `Shortcuts  : skipped`）；`E:\MyProject` 內有 `start-*.ps1`、五支 `start-*.lnk`、`.codelk/bin/`、`.codelk/manifest.json`、`role.json`（`"role": "project"`）、`.codelk/local/secrets.env`、`docs/USER-GUIDE.md` 與 `.codelk/rules/`（`file-naming.md`、`git-tag-policy.md`、`powershell-standards.md` 等）。
 
 **常見卡點**：
-- 目標目錄已存在且非空 → 中止；確定清空重建請加 `-Force`。
+- 目標目錄已存在且非空 → 中止；確定清空重建請加 `-Force`（會先清除唯讀屬性；仍有檔案被程式占用時中止並提示關閉該程式）。
 - `-FrameworkDir` 不必填（預設為本腳本 `scripts/` 的上一層）；只有 framework 放在別處時才指定。
 - 播種時會呼叫 `.codelk/bin/new-launcher-shortcuts.ps1 -Quiet` 生成五支 `.lnk`（`start-claude.lnk`、`start-codex.lnk`、`start-gemini.lnk`、`start-vs-code.lnk`、`start-vs-code-isolated.lnk`）；捷徑含絕對路徑、不入庫（`.gitignore` 已忽略 `*.lnk`），搬移目錄或換機器後重跑該腳本重建。不想生成可加 `-NoShortcuts`。捷徑生成失敗只印黃色警告，不影響播種結果。
 - 播種後請依專案內的 `docs/USER-GUIDE.md` 填金鑰並首次啟動。
