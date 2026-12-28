@@ -387,6 +387,7 @@ Shortcuts  : 5 file(s)
   - 啟動命令列為 `Code.exe --user-data-dir "<profileDir>" "<專案根>"`。每個目錄各自擁有獨立的設定、擴充功能狀態與視窗狀態；首次啟動是全新設定檔，需自行登入／選擇主題（若想沿用日常設定，可自行複製 `%APPDATA%\Code\User`）。
   - 獨立實例的擴充功能目錄仍為共用預設（`~/.vscode/extensions`）；需要完全隔離擴充功能時可自行在 `start-vs-code.ps1` 外以 `code --user-data-dir ... --extensions-dir ...` 啟動（本腳本未提供該參數）。
   - 適合場景：在專案資料夾下由啟動器開啟，讓該工作區的 VS Code 與整合終端拿到啟動器才有的金鑰與隔離環境，而不受其他已開啟 VS Code 影響。
+- **VS Code 整合終端的工具環境**：`start-vs-code.ps1` 把 `secrets.env` 與隔離變數注入 VS Code 主進程，整合終端裡的 `claude`／`codex`／`gemini` 都拿得到同一組環境變數。Claude Code 與 Gemini CLI 只靠環境變數即可運作；Codex CLI 另需 provider 設定，而啟動器的 `-c` 引導參數只存在於 `start-codex.ps1`，因此在 VS Code 整合終端直接打 `codex` 時靠的是 `apply-settings.ps1` 渲染到 `.codex/config.toml` 的 `model`／`model_provider`／`[model_providers.codelk]`／`[projects."<專案根>"]`（`trust_level = "trusted"`）設定，不再跳出登入。
 - 隔離設定目錄（`.claude/`、`.codex/`、`.gemini/`）由 `apply-settings.ps1` 與工具執行期寫入，**不入庫**（`.gitignore` 根錨定忽略）。
 - **CLI 解析（Windows Shim 防呆）**：啟動器以 `Get-Command -Name @("$Name.exe", "$Name.cmd") -CommandType Application` 依序解析實體執行檔與批次檔（npm 全域工具如 `gemini` 會同時產生 `.cmd` 與 `.ps1`，裸名稱查詢會優先回傳 `.ps1`，直接交給 `Start-Process` 會觸發 `Win32 錯誤 193`）。若只有 `.ps1` 墊片，則改以目前 PowerShell 執行檔 `-NoProfile -File <shim>` 啟動。`start-vs-code.ps1` 的 `Find-CodeExe` 同樣顯式查詢 `code.cmd`／`code.exe` 後再推導 `Code.exe`。
 
@@ -453,7 +454,7 @@ pwsh -NoProfile -File .codelk/bin/apply-settings.ps1 [-RefreshRulesOnly]
 |---|---|---|
 | `.claude/.claude.json` | 頂層 `mcpServers`（保留其他欄位） | 原樣保留佔位符；Claude Code 執行期自行展開（由啟動器注入的 process env） |
 | `.gemini/settings.json` | 頂層 `mcpServers`（保留其他欄位） | 原樣保留佔位符；Gemini CLI 執行期自行展開 |
-| `.codex/config.toml` | `# CODELK:MANAGED:START/END` 區塊內 `[mcp_servers.<name>]` | 佔位符轉為 `env_vars = ["VAR"]`（Codex 不展開 `${VAR}`，改由 process env 透傳）；字面值才寫入 `[mcp_servers.<name>.env]` |
+| `.codex/config.toml` | 頂層 `# CODELK:MANAGED:TOP:START/END` 區塊的 `model`、`model_provider`（來自 `secrets.env` 的 `CODEX_MODEL`／`OPENAI_MODEL`、`OPENAI_BASE_URL`）；`# CODELK:MANAGED:START/END` 區塊內 `[model_providers.codelk]`、`[projects."<專案根>"]`（`trust_level = "trusted"`）與 `[mcp_servers.<name>]` | 佔位符轉為 `env_vars = ["VAR"]`（Codex 不展開 `${VAR}`，改由 process env 透傳）；字面值才寫入 `[mcp_servers.<name>.env]` |
 
 **Server 欄位對應（以實跑結果為準）**：
 
@@ -465,7 +466,7 @@ pwsh -NoProfile -File .codelk/bin/apply-settings.ps1 [-RefreshRulesOnly]
 - 佔位符檢查只掃描 server 的 `env` 與 `headers` 欄位；在 `secrets.env` 與 process env 都找不到值時，**只印黃色警告並保留佔位符**，不中止、不寫入明文。警告在所有結果行之後以 `WARNING: 未定義的變數 $VAR（secrets.env 與行程環境皆無值）；保留佔位符不展開。` 印出（黃字、非 stdout 結果行）。
 - `mcp.json` 無法解析時報錯中止，不覆寫任何工具設定；工具設定 JSON 無法解析時拒絕覆寫該檔。
 - **容錯 JSON 解析（ConvertFrom-CodelkJson）**：工具執行期可能寫出僅大小寫不同的重複鍵（例如 Claude Code 的 `.claude/.claude.json` 的 `projects` 同時出現 `"E:/MyProject"` 與 `"e:/MyProject"`），PowerShell 內建 `ConvertFrom-Json` 在 5.1 與 7 都會以重複鍵例外中止。渲染器與 `Test-RenderFresh` 改用 `codelk-common.ps1` 的 `ConvertFrom-CodelkJson`（自製遞迴下墜解析器，回傳大小寫敏感 `OrderedDictionary`；需 PS 5.1+，不依賴 `-AsHashtable`），可解析並原樣保留這類重複鍵。
-- 更新 `render-state.json` 的 `render`：`rendererVersion`（目前 `1.1.1`）、`root`、`inputHash`、`inputs`、`outputs`、`managed`；`managed` 為受控內容雜湊（JSON 的 `mcpServers` 以與 PowerShell 版本無關的 canonical JSON 計算；Codex 為 `# CODELK:MANAGED:START/END` 區塊）。Claude 與 Gemini 的 `managed` 雜湊相同時會是同一個值。
+- 更新 `render-state.json` 的 `render`：`rendererVersion`（目前 `1.1.2`）、`root`、`inputHash`、`inputs`、`outputs`、`managed`；`managed` 為受控內容雜湊（JSON 的 `mcpServers` 以與 PowerShell 版本無關的 canonical JSON 計算；Codex 為 `# CODELK:MANAGED:TOP:START/END` 區塊 + `# CODELK:MANAGED:START/END` 區塊）。`inputs` 記 `.codelk/settings/mcp.json` 與 `.codelk/local/secrets.env`（存在時）；任一變動都會讓 `inputHash` 改變而觸發重建。Claude 與 Gemini 的 `managed` 雜湊相同時會是同一個值。
 - **只比較受控內容**：工具設定檔的 `mcpServers`／Codex 受控區塊與上次相同時回報 `UNCHANGED`，不重寫整個檔案（保留工具執行期寫入的其他欄位與排版）。即使 `mcp.json` 為 `{ "mcpServers": {} }`，也會建立含 `"mcpServers": {}` 的設定檔（`CREATED`），讓後續驗校有檔可查。
 
 ### 輸出範例

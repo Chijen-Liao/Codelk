@@ -13,7 +13,7 @@ $ErrorActionPreference = 'Stop'
 $script:Utf8NoBom = [System.Text.UTF8Encoding]::new($false)
 $script:AcquiredLock = $false
 $script:LockPath = ''
-$script:RendererVersion = '1.1.1'
+$script:RendererVersion = '1.1.2'
 $script:ManagedStart = '<!-- CODELK:MANAGED:START -->'
 $script:ManagedEnd = '<!-- CODELK:MANAGED:END -->'
 
@@ -374,6 +374,18 @@ function Get-CodexBootstrapArgs {
     return @($list.ToArray())
 }
 
+function Get-CodexGatewayConfig {
+    # 由 secrets.env 推導 Codex 的 gateway 設定（非機密；與 Get-CodexBootstrapArgs 的 -c 參數一致）。
+    # 供 apply-settings.ps1 寫入 .codex/config.toml：VS Code 整合終端直接開 codex 時，
+    # 沒有啟動器的 -c 引導參數，必須靠 config.toml 的 model/model_provider/[model_providers.codelk]。
+    # 回傳：Model、BaseUrl（皆可能為空字串，空表示未設定不產生對應設定）。
+    param([object]$Secrets)
+    $model = Get-CodelkValue -Secrets $Secrets -Name 'CODEX_MODEL'
+    if ([string]::IsNullOrWhiteSpace($model)) { $model = Get-CodelkValue -Secrets $Secrets -Name 'OPENAI_MODEL' }
+    $baseUrl = Get-CodelkValue -Secrets $Secrets -Name 'OPENAI_BASE_URL'
+    return [pscustomobject]@{ Model = $model; BaseUrl = $baseUrl }
+}
+
 function ConvertTo-IsoUtc {
     param([datetime]$Time)
     return $Time.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
@@ -630,12 +642,18 @@ function Test-RenderFresh {
             [void]$reasons.Add('project root changed')
         }
         $mcpPath = [System.IO.Path]::Combine([System.IO.Path]::Combine([System.IO.Path]::Combine($script:Root, '.codelk'), 'settings'), 'mcp.json')
-        $expectedInput = 'sha256:' + (Get-Sha256Hex -Text ('absent'))
+        $mcpInput = 'sha256:' + (Get-Sha256Hex -Text ('absent'))
         if ([System.IO.File]::Exists($mcpPath)) {
-            $expectedInput = 'sha256:' + (Get-Sha256Hex -Text (Read-Text -Path $mcpPath))
+            $mcpInput = 'sha256:' + (Get-Sha256Hex -Text (Read-Text -Path $mcpPath))
+        }
+        $expectedInput = $mcpInput
+        $secretsPath = [System.IO.Path]::Combine([System.IO.Path]::Combine([System.IO.Path]::Combine($script:Root, '.codelk'), 'local'), 'secrets.env')
+        if ([System.IO.File]::Exists($secretsPath)) {
+            $secretsHash = 'sha256:' + (Get-Sha256Hex -Text (Read-Text -Path $secretsPath))
+            $expectedInput = 'sha256:' + (Get-Sha256Hex -Text ($mcpInput + "`n" + $secretsHash))
         }
         if ([string](Get-Prop -Object $render -Name 'inputHash') -ne $expectedInput) {
-            [void]$reasons.Add('mcp.json changed')
+            [void]$reasons.Add('render input changed (mcp.json / secrets.env)')
         }
         $managed = Get-Prop -Object $render -Name 'managed'
         if ($null -eq $managed) {
@@ -679,6 +697,17 @@ function Test-RenderFresh {
                 } else {
                     $blockText = $codexText.Substring($ts, $te - $ts + '# CODELK:MANAGED:END'.Length)
                     $blockText = $blockText -replace "`r`n", "`n"
+                    $topStart = '# CODELK:MANAGED:TOP:START'
+                    $topEnd = '# CODELK:MANAGED:TOP:END'
+                    $tts = $codexText.IndexOf($topStart, [System.StringComparison]::Ordinal)
+                    if ($tts -ge 0) {
+                        $tte = $codexText.IndexOf($topEnd, $tts, [System.StringComparison]::Ordinal)
+                        if ($tte -ge 0) {
+                            $topText = $codexText.Substring($tts, $tte - $tts + $topEnd.Length)
+                            $topText = $topText -replace "`r`n", "`n"
+                            $blockText = $topText + "`n`n" + $blockText
+                        }
+                    }
                     $actualHash = 'sha256:' + (Get-Sha256Hex -Text ($blockText + "`n"))
                     if ($actualHash -ne $codexExpected) {
                         [void]$reasons.Add(('managed content changed: ' + $codexRel))
@@ -709,10 +738,13 @@ function Invoke-ApplySettings {
 }
 
 function Read-SecretsEnv {
+    param([switch]$Quiet)
     $dict = New-Object System.Collections.Specialized.OrderedDictionary ([System.StringComparer]::Ordinal)
     $path = [System.IO.Path]::Combine([System.IO.Path]::Combine([System.IO.Path]::Combine($script:Root, '.codelk'), 'local'), 'secrets.env')
     if (-not [System.IO.File]::Exists($path)) {
-        Write-Host 'WARNING: 找不到 .codelk/local/secrets.env，將只使用行程環境變數。' -ForegroundColor Yellow
+        if (-not $Quiet) {
+            Write-Host 'WARNING: 找不到 .codelk/local/secrets.env，將只使用行程環境變數。' -ForegroundColor Yellow
+        }
         return $dict
     }
     foreach ($raw in [System.IO.File]::ReadAllLines($path, $script:Utf8NoBom)) {

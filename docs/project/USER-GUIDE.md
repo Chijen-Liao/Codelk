@@ -70,6 +70,7 @@ pwsh -NoProfile -File start-vs-code.ps1
   - `.gemini/settings.json` 頂層 `mcpServers`
   - `.codex/config.toml` 的 `# CODELK:MANAGED:START/END` 區塊（`${VAR}` 轉為 `env_vars = ["VAR"]`；
     字面值才寫入 `.env` 表）
+  - `.codex/config.toml` 的 Codex gateway 設定（來自 `secrets.env`）：頂層 `# CODELK:MANAGED:TOP:START/END` 區塊的 `model`／`model_provider = "codelk"`，以及 `# CODELK:MANAGED:START/END` 區塊內的 `[model_providers.codelk]`（`base_url`、`env_key = "CODELK_API_KEY"`、`wire_api = "responses"`）與 `[projects."<專案根>"]`（`trust_level = "trusted"`）。這讓 **VS Code 整合終端直接打 `codex`**（沒有 `start-codex.ps1` 的 `-c` 引導參數）也能走 gateway、不要求登入；改 `secrets.env` 的 `CODEX_MODEL`／`OPENAI_BASE_URL` 後重跑 `apply-settings.ps1` 即可。
   - `${VAR}` 佔位符原樣保留，缺值只印黃色警告、不中止、不寫明文。
   - 剛播種的範本 `mcp.json` 是 `{ "mcpServers": {} }`（無 MCP）；需要時再把 Server 定義加進去：`mcpServers` 下每個具名 server 需有 `command` 或 `url`（例如 `{ "command": "npx", "args": ["-y", "<套件>"], "env": { "API_KEY": "${EXAMPLE_API_KEY}" } }` 或 `{ "url": "https://..." }`）；只有值「整串」為 `${VAR}` 的 `env` 項會轉成 Codex 的 `env_vars`。
 

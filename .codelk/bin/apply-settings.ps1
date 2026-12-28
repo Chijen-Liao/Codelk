@@ -15,7 +15,10 @@
         .claude/.claude.json   頂層 mcpServers（env 保留 ${VAR}）
         .gemini/settings.json  頂層 mcpServers（env 保留 ${VAR}）
         .codex/config.toml     受控區塊 # CODELK:MANAGED:START/END；${VAR} 轉為 env_vars
-    - 計算輸入（mcp.json）與三份產物受控內容的 SHA-256，記入 render-state.json 的 render 欄位
+    - 依 secrets.env 渲染 Codex gateway 設定到 .codex/config.toml（model/model_provider 於頂層
+      # CODELK:MANAGED:TOP:START/END 區塊，[model_providers.codelk] 與專案 trust 於 # CODELK:MANAGED
+      區塊）；VS Code 整合終端直接開 codex 時沒有啟動器的 -c 引導參數，須靠此設定才不會要求登入
+    - 計算輸入（mcp.json、secrets.env）與三份產物受控內容的 SHA-256，記入 render-state.json 的 render 欄位
 .PARAMETER LockHeld
   呼叫方已持有 .sync.lock；驗證鎖檔存在後沿用，不釋放，並略過自身的活躍會話檢查。
 .PARAMETER RefreshRulesOnly
@@ -165,6 +168,8 @@ function Get-RulesIndex {
 # ---------------------------------------------------------------------------
 $script:TomlManagedStart = '# CODELK:MANAGED:START'
 $script:TomlManagedEnd = '# CODELK:MANAGED:END'
+$script:TomlTopManagedStart = '# CODELK:MANAGED:TOP:START'
+$script:TomlTopManagedEnd = '# CODELK:MANAGED:TOP:END'
 
 function ConvertTo-JsonText {
     param([object]$Value)
@@ -424,11 +429,47 @@ function Get-TomlUnmanagedServers {
     return [pscustomobject]@{ Unmanaged = $set; HasManaged = $hasManaged; Outside = $outside }
 }
 
+function Build-CodexTopBlock {
+    # TOML 頂層鍵（必須位於第一個 [table] 之前）：依 secrets.env 的 gateway 設定寫入 model/model_provider。
+    param([object]$Gateway)
+    if ($null -eq $Gateway) { return '' }
+    $model = [string](Get-Prop -Object $Gateway -Name 'Model')
+    $baseUrl = [string](Get-Prop -Object $Gateway -Name 'BaseUrl')
+    if ([string]::IsNullOrWhiteSpace($model) -and [string]::IsNullOrWhiteSpace($baseUrl)) { return '' }
+    $lines = New-Object System.Collections.ArrayList
+    [void]$lines.Add($script:TomlTopManagedStart)
+    [void]$lines.Add('# 下列鍵由 .codelk/bin/apply-settings.ps1 依 .codelk/local/secrets.env 生成，請勿手動編輯。')
+    if (-not [string]::IsNullOrWhiteSpace($model)) {
+        [void]$lines.Add(('model = {0}' -f (ConvertTo-TomlString -Value $model)))
+    }
+    if (-not [string]::IsNullOrWhiteSpace($baseUrl)) {
+        [void]$lines.Add('model_provider = "codelk"')
+    }
+    [void]$lines.Add($script:TomlTopManagedEnd)
+    return ($lines.ToArray() -join "`n")
+}
+
 function Build-CodexManagedBlock {
-    param([object]$Servers)
+    param(
+        [object]$Servers,
+        [object]$Gateway
+    )
     $lines = New-Object System.Collections.ArrayList
     [void]$lines.Add($script:TomlManagedStart)
-    [void]$lines.Add('# 以下區塊由 .codelk/bin/apply-settings.ps1 依 .codelk/settings/mcp.json 生成，請勿手動編輯。')
+    [void]$lines.Add('# 以下區塊由 .codelk/bin/apply-settings.ps1 依 .codelk/settings/mcp.json 與 .codelk/local/secrets.env 生成，請勿手動編輯。')
+    $gwBaseUrl = ''
+    if ($null -ne $Gateway) { $gwBaseUrl = [string](Get-Prop -Object $Gateway -Name 'BaseUrl') }
+    if (-not [string]::IsNullOrWhiteSpace($gwBaseUrl)) {
+        [void]$lines.Add('')
+        [void]$lines.Add('[model_providers.codelk]')
+        [void]$lines.Add('name = "Codelk Gateway"')
+        [void]$lines.Add(('base_url = {0}' -f (ConvertTo-TomlString -Value $gwBaseUrl)))
+        [void]$lines.Add('env_key = "CODELK_API_KEY"')
+        [void]$lines.Add('wire_api = "responses"')
+    }
+    [void]$lines.Add('')
+    [void]$lines.Add(('[projects.{0}]' -f (ConvertTo-TomlString -Value ($script:Root.ToLowerInvariant()))))
+    [void]$lines.Add('trust_level = "trusted"')
     foreach ($sp in @(Get-MapEntries -Object $Servers)) {
         $name = $sp.Name
         $entry = $sp.Value
@@ -491,7 +532,8 @@ function Build-CodexManagedBlock {
 function Render-CodexConfig {
     param(
         [string]$RelPath,
-        [object]$Servers
+        [object]$Servers,
+        [object]$Gateway
     )
     $abs = [System.IO.Path]::Combine($script:Root, ($RelPath -replace '/', [System.IO.Path]::DirectorySeparatorChar))
     $exists = [System.IO.File]::Exists($abs)
@@ -512,26 +554,62 @@ function Render-CodexConfig {
         Set-Prop -Object $keptServers -Name $sp.Name -Value $sp.Value
     }
 
-    $block = (Build-CodexManagedBlock -Servers $keptServers) -replace "`r`n", "`n"
+    $block = (Build-CodexManagedBlock -Servers $keptServers -Gateway $Gateway) -replace "`r`n", "`n"
     if ($oldNl -ne "`n") { $block = $block -replace "`n", $oldNl }
 
-    $sIdx = $oldText.IndexOf($script:TomlManagedStart, [System.StringComparison]::Ordinal)
+    # 頂層受控區塊（model/model_provider 必須在首個 [table] 之前；區塊本身不帶 table 標頭）
+    $topBlock = (Build-CodexTopBlock -Gateway $Gateway) -replace "`r`n", "`n"
+    if ($oldNl -ne "`n" -and $topBlock.Length -gt 0) { $topBlock = $topBlock -replace "`n", $oldNl }
+    $tsIdx = $oldText.IndexOf($script:TomlTopManagedStart, [System.StringComparison]::Ordinal)
+    $teIdx = -1
+    if ($tsIdx -ge 0) {
+        $teIdx = $oldText.IndexOf($script:TomlTopManagedEnd, $tsIdx, [System.StringComparison]::Ordinal)
+    }
+    if ($tsIdx -ge 0 -and $teIdx -lt 0) {
+        Stop-Apply '.codex/config.toml 頂層受控區塊格式錯誤：找到 START 但找不到 END。'
+    }
+    if ($tsIdx -lt 0 -and $oldText.IndexOf($script:TomlTopManagedEnd, [System.StringComparison]::Ordinal) -ge 0) {
+        Stop-Apply '.codex/config.toml 頂層受控區塊格式錯誤：找到 END 但找不到 START。'
+    }
+    if ($tsIdx -ge 0) {
+        $topTail = $teIdx + $script:TomlTopManagedEnd.Length
+        if ($topBlock.Length -gt 0) {
+            $updatedTop = $oldText.Substring(0, $tsIdx) + $topBlock + $oldText.Substring($topTail)
+        } else {
+            # 設定已清空：移除頂層區塊（含後方空行）
+            $rest = $oldText.Substring($topTail)
+            if ($rest.StartsWith($oldNl + $oldNl)) { $rest = $rest.Substring($oldNl.Length * 2) }
+            elseif ($rest.StartsWith($oldNl)) { $rest = $rest.Substring($oldNl.Length) }
+            $updatedTop = $oldText.Substring(0, $tsIdx) + $rest
+        }
+    } elseif ($topBlock.Length -gt 0) {
+        $trimmedTop = $oldText.TrimEnd([char[]]@("`r", "`n"))
+        if ($trimmedTop.Length -gt 0) {
+            $updatedTop = $topBlock + $oldNl + $oldNl + $trimmedTop + $oldNl
+        } else {
+            $updatedTop = $topBlock + $oldNl
+        }
+    } else {
+        $updatedTop = $oldText
+    }
+
+    $sIdx = $updatedTop.IndexOf($script:TomlManagedStart, [System.StringComparison]::Ordinal)
     $eIdx = -1
     if ($sIdx -ge 0) {
-        $eIdx = $oldText.IndexOf($script:TomlManagedEnd, $sIdx, [System.StringComparison]::Ordinal)
+        $eIdx = $updatedTop.IndexOf($script:TomlManagedEnd, $sIdx, [System.StringComparison]::Ordinal)
     }
     if ($sIdx -ge 0 -and $eIdx -lt 0) {
         Stop-Apply '.codex/config.toml 受控區塊格式錯誤：找到 START 但找不到 END。'
     }
-    if ($sIdx -lt 0 -and $oldText.IndexOf($script:TomlManagedEnd, [System.StringComparison]::Ordinal) -ge 0) {
+    if ($sIdx -lt 0 -and $updatedTop.IndexOf($script:TomlManagedEnd, [System.StringComparison]::Ordinal) -ge 0) {
         Stop-Apply '.codex/config.toml 受控區塊格式錯誤：找到 END 但找不到 START。'
     }
 
     if ($sIdx -ge 0) {
         $tail = $eIdx + $script:TomlManagedEnd.Length
-        $updated = $oldText.Substring(0, $sIdx) + $block + $oldText.Substring($tail)
+        $updated = $updatedTop.Substring(0, $sIdx) + $block + $updatedTop.Substring($tail)
     } else {
-        $trimmed = $oldText.TrimEnd([char[]]@("`r", "`n"))
+        $trimmed = $updatedTop.TrimEnd([char[]]@("`r", "`n"))
         if ($trimmed.Length -gt 0) {
             $updated = $trimmed + $oldNl + $oldNl + $block + $oldNl
         } else {
@@ -539,7 +617,10 @@ function Render-CodexConfig {
         }
     }
 
-    $managedText = $block -replace "`r`n", "`n"
+    $managedText = ($block -replace "`r`n", "`n")
+    if ($topBlock.Length -gt 0) {
+        $managedText = ($topBlock -replace "`r`n", "`n") + "`n`n" + $managedText
+    }
     $fileHash = 'sha256:' + (Get-Sha256Hex -Text $updated)
     $managedHash = 'sha256:' + (Get-Sha256Hex -Text ($managedText + "`n"))
     if ($exists -and ($updated -ceq $oldText)) {
@@ -657,9 +738,12 @@ try {
         $geminiRel = '.gemini/settings.json'
         $codexRel = '.codex/config.toml'
 
+        $secrets = Read-SecretsEnv -Quiet
+        $gateway = Get-CodexGatewayConfig -Secrets $secrets
+
         $claudeResult = Render-JsonToolSettings -RelPath $claudeRel -Tool 'claude' -Servers $mcp.Servers
         $geminiResult = Render-JsonToolSettings -RelPath $geminiRel -Tool 'gemini' -Servers $mcp.Servers
-        $codexResult = Render-CodexConfig -RelPath $codexRel -Servers $mcp.Servers
+        $codexResult = Render-CodexConfig -RelPath $codexRel -Servers $mcp.Servers -Gateway $gateway
 
         $outputs = [ordered]@{}
         $managed = [ordered]@{}
@@ -673,6 +757,12 @@ try {
         if ($mcp.Exists) {
             $inputHash = $mcp.InputHash
             $inputs['.codelk/settings/mcp.json'] = $mcp.InputHash
+        }
+        $secretsPath = [System.IO.Path]::Combine([System.IO.Path]::Combine($codelkDir, 'local'), 'secrets.env')
+        if ([System.IO.File]::Exists($secretsPath)) {
+            $secretsHash = 'sha256:' + (Get-Sha256Hex -Text (Read-Text -Path $secretsPath))
+            $inputs['.codelk/local/secrets.env'] = $secretsHash
+            $inputHash = 'sha256:' + (Get-Sha256Hex -Text ($inputHash + "`n" + $secretsHash))
         }
 
         $newRender = [pscustomobject][ordered]@{
