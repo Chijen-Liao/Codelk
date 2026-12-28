@@ -371,7 +371,7 @@ Shortcuts  : 5 file(s)
 | 工具 | CLI | 隔離環境變數 | 額外參數 | 備註 |
 |---|---|---|---|---|
 | Claude Code | `claude` | `CLAUDE_CONFIG_DIR=<專案>/.claude` | — | 隔離設定落 `/.claude/`（`.claude/.claude.json`、`.claude/settings.json`） |
-| Codex CLI | `codex` | `CODEX_HOME=<專案>/.codex` | `--no-daemon`；另由 `secrets.env` 產生非機密 `-c` 參數：`model`、`model_provider="codelk"`、`[model_providers.codelk]`（`base_url`、`env_key="CODELK_API_KEY"`、`wire_api="responses"`）與 `projects."<專案根>".trust_level="trusted"` | 設定落 `/.codex/config.toml`。金鑰只由行程環境變數提供（`CODELK_API_KEY`）；`CODEX_MODEL`（或 `OPENAI_MODEL`）、`OPENAI_BASE_URL` 未設時不注入對應參數 |
+| Codex CLI | `codex` | `CODEX_HOME=<專案>/.codex` | `--no-daemon`；另由 `secrets.env` 產生非機密 `-c` 參數：`model`、`model_provider="codelk"`、`[model_providers.codelk]`（`base_url`、`env_key="CODELK_API_KEY"`、`wire_api="responses"`）與 `projects."<專案根>".trust_level="trusted"`；專案不在任何 Git 倉庫內時，`exec`／`e` 子命令會自動補 `--skip-git-repo-check`（使用者已自帶則不重複） | 設定落 `/.codex/config.toml`。金鑰只由行程環境變數提供（`CODELK_API_KEY`）；`CODEX_MODEL`（或 `OPENAI_MODEL`）、`OPENAI_BASE_URL` 未設時不注入對應參數 |
 | Gemini CLI | `gemini` | `GEMINI_CLI_HOME=<專案根>`；另設 `GEMINI_CLI_TRUST_WORKSPACE=true`，且 `GEMINI_API_KEY` 有值時設 `GEMINI_CLI_AUTH_OVERRIDE=gemini-api-key` | — | 設定落 `/.gemini/`（`settings.json`、`.env`）；輪詢 `Win32_Process` 追蹤實際子 `node.exe` PID。`GOOGLE_GEMINI_BASE_URL`、`GEMINI_API_KEY`、`GEMINI_MODEL` 全部由 process env 注入 |
 | VS Code | `code`／`Code.exe` | `CLAUDE_CONFIG_DIR`、`CODEX_HOME`、`GEMINI_CLI_HOME`、`GEMINI_CLI_TRUST_WORKSPACE` 設定，且 `GEMINI_API_KEY` 有值時設 `GEMINI_CLI_AUTH_OVERRIDE`；另設 `ELECTRON_NO_ATTACH_CONSOLE=1` | `-IsolatedProfile`、`-UserDataDir <dir>`、`-NoPrompt`（皆選用） | 預設：既有 `Code` 進程時互動式詢問是否改用隔離實例（Y 即切換；非互動或 `-NoPrompt` 直接拒絕），以 `CreateProcessW + DETACHED_PROCESS` 開啟專案根；隔離實例：以 `--user-data-dir` 開啟獨立實例，可與其他 VS Code 同時開；背景守望程序在 Code 結束後清理會話 |
 
@@ -699,6 +699,7 @@ pwsh -NoProfile -File <framework>\scripts\optional\install-global.ps1 -Uninstall
 | `渲染重建後驗校仍失敗：...` | 自動重建後 `render-state.json` 仍不符（例如檔案被鎖、`mcp.json` 無效） | 手動跑 `apply-settings.ps1` 看錯誤訊息，修正後重試 |
 | `找不到 CLI 指令：<tool>` | CLI 不在 PATH | 安裝並確認 `claude`／`codex`／`gemini`／`code` 可在終端直接執行 |
 | `Win32 錯誤 193（%1 不是有效的 Win32 應用程式）` | 把 PowerShell 墊片（`.ps1`）當成可執行檔直接交給 `Start-Process` | 啟動器已以 `.exe`／`.cmd` 優先解析並對 `.ps1` 改走 `PowerShell -NoProfile -File`；自訂腳本請遵守 `.codelk/rules/powershell-standards.md` §6 |
+| `Not inside a trusted directory and --skip-git-repo-check was not specified.`（Codex CLI） | 專案目錄不在任何 Git 倉庫內（`seed-project` 不會執行 `git init`；Codex CLI 0.178+ 只把 Git 倉庫視為受信任目錄，`config.toml` 的 `[projects."<根>"]` 無法取代） | 在專案根目錄 `git init`（建議）；或由 `start-codex.ps1` 啟動（非 Git 倉庫時會自動在 `exec`／`e` 後補 `--skip-git-repo-check`）；或手動帶 `codex exec --skip-git-repo-check "..."` |
 | `找不到 VS Code（code 指令或 Code.exe）` | `code` 不在 PATH | 在 VS Code 執行「Shell Command: Install 'code' command in PATH」 |
 | `偵測到既存 VS Code 進程（PIDs: ...）` | 已開著 VS Code；預設模式下隔離環境變數會被既有主進程繼承（互動式環境會詢問是否改用隔離實例） | 答 `Y` 改用隔離實例；或完全結束所有 VS Code 視窗後重跑；或直接改用 `start-vs-code.ps1 -IsolatedProfile`（或 `-UserDataDir <dir>`）開啟獨立實例 |
 | `要改用隔離實例（-IsolatedProfile）開啟嗎？[Y/n]` | 偵測到既有 VS Code 進程的互動式詢問 | 答 `Y`／Enter 以隔離實例開啟；答 `n` 拒絕（exit 1）；非互動環境不會出現此提示（自動拒絕） |

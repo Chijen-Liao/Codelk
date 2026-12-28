@@ -148,7 +148,7 @@ pwsh -NoProfile -File start-vs-code.ps1
 | 工具 | 一次性驗證指令 | 說明 |
 |---|---|---|
 | Claude Code | `pwsh -NoProfile -File start-claude.ps1 -p "Reply with exactly OK"` | `-p` 即 `--print`（非互動） |
-| Codex CLI | `pwsh -NoProfile -File start-codex.ps1 exec "Reply with exactly OK"` | 非互動是子命令 `exec`；**`-p` 在 Codex 是 `--profile`**（載入設定檔層），不是 prompt |
+| Codex CLI | `pwsh -NoProfile -File start-codex.ps1 exec "Reply with exactly OK"` | 非互動是子命令 `exec`；**`-p` 在 Codex 是 `--profile`**（載入設定檔層），不是 prompt。專案尚未 `git init` 時，`start-codex.ps1` 會自動在 `exec` 後補 `--skip-git-repo-check`（Codex CLI 只把 Git 倉庫視為受信任目錄） |
 | Gemini CLI | `pwsh -NoProfile -File start-gemini.ps1 -p "Reply with exactly OK"` | `-p` 即 `--prompt`（headless） |
 | VS Code | 無一次性模式 | 驗收看視窗是否開啟、環境變數是否為專案隔離值 |
 
@@ -167,7 +167,7 @@ pwsh -NoProfile -File start-vs-code.ps1
 ## 步驟 7：收尾與接下來
 
 - 建議在專案根目錄 `git init`；專案的 `.gitignore` 已根錨定忽略 `/.codelk/local/`、`/.claude/`、
-  `/.codex/`、`/.gemini/`，並忽略本機產物 `*.lnk`。
+  `/.codex/`、`/.gemini/`，並忽略本機產物 `*.lnk`。`git init` 之後 Codex CLI 才會把專案根視為受信任目錄；未 `git init` 時 `start-codex.ps1 exec ...` 會自動補 `--skip-git-repo-check`，但 VS Code 整合終端直接打 `codex` 仍建議先 `git init`（或在該終端用 `codex --skip-git-repo-check`）。
 - 若要把 framework 長期保留成獨立倉庫，重新派生時請用
   `pwsh -NoProfile -File scripts/export-role.ps1 -Role framework -OutDir E:\Codelk-VS`，
   把輸出放到母版之外；預設的 `dist/` 被 `.gitignore` 忽略，且 `-Force` 會清空重建。

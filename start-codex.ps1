@@ -10,6 +10,7 @@
        - 不符且有活躍會話：中止並提示先結束既有會話
     3. 載入 .codelk/local/secrets.env（secrets 覆蓋 process env，未定義者繼承）
     4. 設定隔離環境變數，透過 Start-Process -PassThru 啟動 CLI
+       （專案不在 Git 倉庫內時，exec／e 子命令自動補上 --skip-git-repo-check）
     5. 將實際主進程 PID 與 StartTime 登錄 activeSessions 後釋放鎖，等待結束
     6. 結束後清理自己的 activeSessions 記錄
   嚴禁在此檔案寫入任何金鑰或本機絕對路徑。
@@ -100,6 +101,22 @@ function Resolve-CliCommand {
     return $null
 }
 
+function Test-InsideGitRepository {
+    param([string]$Path)
+    # Codex CLI（0.178+）只有在 Git 倉庫內才視為「受信任目錄」；專案尚未 git init 時 exec 會拒絕。
+    $cur = [System.IO.Path]::GetFullPath($Path)
+    while (-not [string]::IsNullOrWhiteSpace($cur)) {
+        if ([System.IO.Directory]::Exists([System.IO.Path]::Combine($cur, '.git')) -or
+            [System.IO.File]::Exists([System.IO.Path]::Combine($cur, '.git'))) {
+            return $true
+        }
+        $parent = [System.IO.Path]::GetDirectoryName($cur.TrimEnd([char[]]@('\', '/')))
+        if ([string]::IsNullOrEmpty($parent) -or $parent -eq $cur) { break }
+        $cur = $parent
+    }
+    return $false
+}
+
 function Resolve-ActualProcessId {
     param([System.Diagnostics.Process]$Process)
     $wrapperPid = $Process.Id
@@ -182,7 +199,28 @@ try {
     foreach ($a in $script:ExtraArgs) { $cliArgs += [string]$a }
     $bootstrapArgs = @(Get-CodexBootstrapArgs -Secrets $secrets)
     foreach ($a in $bootstrapArgs) { $cliArgs += [string]$a }
-    foreach ($a in $args) { $cliArgs += [string]$a }
+    $forwarded = @()
+    foreach ($a in $args) { $forwarded += [string]$a }
+    # 專案不在任何 Git 倉庫內（seed 出來的目錄預設沒有 .git）時，Codex CLI 的 exec 子命令
+    # 會拒絕啟動（Not inside a trusted directory and --skip-git-repo-check was not specified.）；
+    # 在 exec／e 之後自動補上 --skip-git-repo-check。使用者已自帶或專案已在 Git 倉庫內則不處理。
+    if (-not (Test-InsideGitRepository -Path $script:Root)) {
+        $already = $false
+        foreach ($fa in $forwarded) { if ($fa -eq '--skip-git-repo-check') { $already = $true } }
+        if (-not $already) {
+            for ($i = 0; $i -lt $forwarded.Count; $i++) {
+                if ($forwarded[$i] -eq 'exec' -or $forwarded[$i] -eq 'e') {
+                    $reordered = New-Object System.Collections.ArrayList
+                    for ($j = 0; $j -le $i; $j++) { [void]$reordered.Add($forwarded[$j]) }
+                    [void]$reordered.Add('--skip-git-repo-check')
+                    for ($j = $i + 1; $j -lt $forwarded.Count; $j++) { [void]$reordered.Add($forwarded[$j]) }
+                    $forwarded = @($reordered.ToArray())
+                    break
+                }
+            }
+        }
+    }
+    foreach ($a in $forwarded) { $cliArgs += [string]$a }
     $quoted = New-Object System.Collections.ArrayList
     foreach ($a in $cliArgs) { [void]$quoted.Add((ConvertTo-QuotedArgument -Value $a)) }
     $argLine = ($quoted.ToArray() -join ' ')

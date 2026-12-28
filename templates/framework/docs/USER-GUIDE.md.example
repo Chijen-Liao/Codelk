@@ -41,7 +41,7 @@ pwsh -NoProfile -File start-vs-code.ps1
 | 工具 | 一次性驗證指令 | 說明 |
 |---|---|---|
 | Claude Code | `pwsh -NoProfile -File start-claude.ps1 -p "Reply with exactly OK"` | `-p` 即 `--print`（非互動） |
-| Codex CLI | `pwsh -NoProfile -File start-codex.ps1 exec "Reply with exactly OK"` | 非互動是子命令 `exec`；**`-p` 在 Codex 是 `--profile`**，不是 prompt |
+| Codex CLI | `pwsh -NoProfile -File start-codex.ps1 exec "Reply with exactly OK"` | 非互動是子命令 `exec`；**`-p` 在 Codex 是 `--profile`**，不是 prompt。專案尚未 `git init` 時，`start-codex.ps1` 會自動在 `exec` 後補 `--skip-git-repo-check`（Codex CLI 只把 Git 倉庫視為受信任目錄） |
 | Gemini CLI | `pwsh -NoProfile -File start-gemini.ps1 -p "Reply with exactly OK"` | `-p` 即 `--prompt`（headless） |
 | VS Code | 無一次性模式 | 驗收看視窗是否開啟、環境變數是否為專案隔離值 |
 
@@ -59,6 +59,8 @@ pwsh -NoProfile -File start-vs-code.ps1
 
 啟動器每次都會先驗校渲染產物（過期且無活躍會話時自動重建）、載入 `secrets.env`、設定隔離環境變數；
 `-File` 之後的參數會原樣轉發給 CLI。
+
+> **Codex CLI 的受信任目錄**：Codex CLI 只把 Git 倉庫視為受信任目錄（`config.toml` 的 `[projects."<根>"]` 無法取代）。專案尚未 `git init` 時，直接打 `codex` 會報 `Not inside a trusted directory and --skip-git-repo-check was not specified.`；請在專案根目錄 `git init`，或改用 `start-codex.ps1 exec "..."`（啟動器在非 Git 倉庫會自動補 `--skip-git-repo-check`）。
 
 ## 步驟 3：改規則或 MCP 後重建渲染
 
@@ -132,6 +134,7 @@ pwsh -NoProfile -File <framework>\scripts\sync-shared.ps1 -ProjectDir <本專案
 | `渲染重建後驗校仍失敗` | 手動跑 `apply-settings.ps1` 看錯誤；多半是 `mcp.json` 或工具設定 JSON 有誤 |
 | `找不到 CLI 指令：<tool>` | 把對應 CLI 加入 PATH |
 | `Win32 錯誤 193（%1 不是有效的 Win32 應用程式）` | 啟動器以 `.exe`／`.cmd` 優先解析 CLI；若仍出現，確認 PATH 中的工具墊片（npm 的 `.cmd` 或 `.exe`）存在且可執行 |
+| `Not inside a trusted directory and --skip-git-repo-check was not specified.`（Codex CLI） | 專案尚未 `git init`；Codex CLI 只把 Git 倉庫視為受信任目錄，`config.toml` 的 `[projects."<根>"]` 無法取代。在專案根目錄 `git init`，或改用 `start-codex.ps1 exec "..."`（會自動補 `--skip-git-repo-check`） |
 | `找不到 VS Code（code 指令或 Code.exe）` | VS Code 命令面板執行「Shell Install 'code' command in PATH」 |
 | `偵測到既存 VS Code 進程（PIDs: ...）` | 答 `Y` 改用隔離實例；或完全關閉 VS Code 後再跑 `start-vs-code.ps1`；或改用 `start-vs-code.ps1 -IsolatedProfile`（或 `-UserDataDir <dir>`）開啟獨立實例 |
 | `要改用隔離實例（-IsolatedProfile）開啟嗎？[Y/n]` | 答 `Y`／Enter 以隔離實例開啟；答 `n` 拒絕（exit 1）；非互動環境不會出現此提示（自動拒絕） |
