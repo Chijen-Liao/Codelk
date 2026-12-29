@@ -15,8 +15,8 @@
 | `scripts/migrate-v02.ps1` | 0.2.0 舊專案三階段冪等遷移 |
 | `scripts/optional/install-global.ps1` | 可選：把 `secrets.env` 寫入目前使用者的全域工具設定 |
 | `.codelk/bin/codelk-common.ps1` | 共用函式庫（鎖、狀態、Hash、原子寫入、活躍會話） |
-| `.codelk/bin/apply-settings.ps1` | 渲染 `AGENTS.md` 受控規則索引、三工具 MCP 設定與技能 stub（`.codelk/skills` → 三工具 `skills/`） |
-| `.codelk/bin/sync-models.ps1` | 查詢端點更新 `.codelk/local/models-cache.json` |
+| `.codelk/bin/apply-settings.ps1` | 渲染 `AGENTS.md` 受控規則索引、三工具 MCP 設定、技能 stub（`.codelk/skills` → 三工具 `skills/`）與三工具 `/model` 選單（Claude `modelPicker`、Gemini `modelConfigs`、Codex `models.codelk.json`） |
+| `.codelk/bin/sync-models.ps1` | 查詢端點（Anthropic／OpenAI／Gemini／Ollama）更新 `.codelk/local/models-cache.json`；`apply-settings.ps1` 再據此渲染 `/model` 選單 |
 | `.codelk/bin/new-launcher-shortcuts.ps1` | 在專案根目錄生成五支啟動器捷徑（`start-*.lnk`；本機產物、不入庫） |
 | `templates/` | 專案骨架範本（`*.example`；由 `seed-project.ps1` 剝除後落至專案） |
 | `VERSION` | framework 版本號（`seed-project`／`sync-framework` 寫入專案 manifest 的 `version`） |

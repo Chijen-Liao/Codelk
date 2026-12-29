@@ -163,7 +163,7 @@ pwsh -NoProfile -File <framework>\scripts\sync-shared.ps1 -ProjectDir <project> 
 ├── scripts/             # 代理用腳本
 ├── settings/
 │   ├── mcp.json         # 工具中立 MCP 定義（含 ${ENV_VAR} 佔位符）
-│   └── models.override.json  # 模型覆寫範本（目前僅範本檔，未被腳本消費）
+│   └── models.override.json  # 模型選單覆寫（lists/models/auto；apply-settings 消費）
 └── local/               # 【不入庫】本機私密與執行期狀態
     ├── secrets.env      # 金鑰來源（唯一允許放明文金鑰的地方）
     ├── vscode-user-data/  # start-vs-code.ps1 -IsolatedProfile 的獨立 VS Code 設定檔（執行期產生）
@@ -182,7 +182,7 @@ pwsh -NoProfile -File <framework>\scripts\sync-shared.ps1 -ProjectDir <project> 
 | `.codelk/local/secrets.env` | 使用者 | `KEY=VALUE` 金鑰來源；啟動器載入為行程環境變數；`sync-models`／`install-global` 讀取 |
 | `.codelk/local/.sync.lock` | 所有變更型腳本（經 `Enter-CodelkLock`） | 專案級互斥鎖；200ms×2s 輪詢；陳舊鎖（持有 PID 已不存在）自動回收 |
 | `.codelk/local/render-state.json` | `apply-settings.ps1`（`rulesIndex`／`render`）＋啟動器（`activeSessions`） | 規則指紋、MCP 與技能 stub 渲染雜湊、活躍會話清單 |
-| `.codelk/local/models-cache.json` | `sync-models.ps1` | 模型清單快取（`codelk-models-cache.v1`） |
+| `.codelk/local/models-cache.json` | `sync-models.ps1` | 模型清單快取（`codelk-models-cache.v1`；apply-settings 讀取） |
 | `.codelk/manifest.json` | `seed-project.ps1`、`sync-framework.ps1`、`sync-shared.ps1`、`migrate-v02.ps1` | `framework`／`shared` 受管檔 Hash 與版本（`codelk-manifest.v1`）；**入庫** |
 | `.codelk/local/migration-state.json` | `migrate-v02.ps1` | 遷移狀態機（`backed_up` → `pending_merge` → `verified`） |
 
@@ -453,8 +453,17 @@ pwsh -NoProfile -File .codelk/bin/apply-settings.ps1 [-RefreshRulesOnly]
 | 目標檔 | 寫入位置 | `${VAR}` 處理 |
 |---|---|---|
 | `.claude/.claude.json` | 頂層 `mcpServers`（保留其他欄位） | 原樣保留佔位符；Claude Code 執行期自行展開（由啟動器注入的 process env） |
-| `.gemini/settings.json` | 頂層 `mcpServers`（保留其他欄位） | 原樣保留佔位符；Gemini CLI 執行期自行展開 |
-| `.codex/config.toml` | 頂層 `# CODELK:MANAGED:TOP:START/END` 區塊的 `model`、`model_provider`（來自 `secrets.env` 的 `CODEX_MODEL`／`OPENAI_MODEL`、`OPENAI_BASE_URL`）；`# CODELK:MANAGED:START/END` 區塊內 `[model_providers.codelk]`、`[projects."<專案根>"]`（`trust_level = "trusted"`）與 `[mcp_servers.<name>]` | 佔位符轉為 `env_vars = ["VAR"]`（Codex 不展開 `${VAR}`，改由 process env 透傳）；字面值才寫入 `[mcp_servers.<name>.env]` |
+| `.claude/settings.json` | `modelPicker`（`replaceBuiltInOptions`、`options`；保留其他欄位） | 模型選單見下方「模型選單（/model）」 |
+| `.gemini/settings.json` | 頂層 `mcpServers`（保留其他欄位）；`experimental.dynamicModelConfiguration` + `modelConfigs.modelDefinitions` | 原樣保留佔位符；Gemini CLI 執行期自行展開 |
+| `.codex/config.toml` | 頂層 `# CODELK:MANAGED:TOP:START/END` 區塊的 `model`、`model_provider`（來自 `secrets.env` 的 `CODEX_MODEL`／`OPENAI_MODEL`、`OPENAI_BASE_URL`）與 `model_catalog_json = "models.codelk.json"`；`# CODELK:MANAGED:START/END` 區塊內 `[model_providers.codelk]`、`[projects."<專案根>"]`（`trust_level = "trusted"`）與 `[mcp_servers.<name>]` | 佔位符轉為 `env_vars = ["VAR"]`（Codex 不展開 `${VAR}`，改由 process env 透傳）；字面值才寫入 `[mcp_servers.<name>.env]` |
+| `.codex/models.codelk.json` | 過濾後的 Codex 內建 model catalog（動態模型清單；由 `codex debug models` 取得模板） | — |
+
+**模型選單（/model）**：
+
+- 清單來源優先序（每工具各自解析）：`models.override.json` 的 `lists.<tool>`（手寫）→ `auto` 為 true 且 `models-cache.json` 有該 provider 清單時，依家族過濾（Claude→`claude|opus|sonnet|haiku|fable`、Codex→`^gpt-|^o[0-9]|codex`、Gemini→`gemini|gemma|learnlm`，無匹配則全收）→ `models.override.json` 的 `models.<tool>` → `secrets.env` 的預設模型（`ANTHROPIC_MODEL`／`CODEX_MODEL`／`GEMINI_MODEL`）。
+- `models.override.json`（`.codelk/settings/models.override.json`，選配）欄位：`auto`（預設 true）、`replaceBuiltInOptions`（Claude `modelPicker.replaceBuiltInOptions`，預設 true）、`models.{claude,codex,gemini}`（預設模型 fallback）、`lists.{claude,codex,gemini}`（元素可為 `"id"`、`"id=Label"` 或 `{"model":"id","label":"Label"}`）。檔案無法解析時印黃色警告並忽略（改用 cache／預設模型）。
+- 寫入：Claude `.claude/settings.json` 的 `modelPicker`；Gemini `.gemini/settings.json` 的 `experimental.dynamicModelConfiguration = true` + `modelConfigs.modelDefinitions.<id>`（`displayName`、`tier`、`family`、`isPreview:false`、`isVisible:true`）；Codex 產生 `.codex/models.codelk.json` 並在 `.codex/config.toml` 頂層受控區塊寫 `model_catalog_json = "models.codelk.json"`（項目以 `codex debug models` 內建 catalog 為模板：同 slug 直接沿用，否則同前綴或第一個模型複製後改 `slug`／`display_name`；探測不到 `codex` 時只寫最小 `{slug, display_name}` 條目）。
+- 某工具無任何清單來源時：不建立／不寫入該工具的模型設定（Claude 保留既有 `modelPicker` 以外欄位；若先前由本渲染器寫過且清單已空，會移除受控的 `modelPicker`／Gemini 模型鍵）；`.codex/models.codelk.json` 不存在且清單為空時略過。`Test-RenderFresh` 以 `managed` 內的 `.claude/settings.json`、`.codex/models.codelk.json` 與 `.gemini/settings.json` 雜湊驗校（竄改時報 `managed content changed: <rel>`）。
 
 **Server 欄位對應（以實跑結果為準）**：
 
@@ -467,11 +476,11 @@ pwsh -NoProfile -File .codelk/bin/apply-settings.ps1 [-RefreshRulesOnly]
 - `mcp.json` 無法解析時報錯中止，不覆寫任何工具設定；工具設定 JSON 無法解析時拒絕覆寫該檔。
 - **容錯 JSON 解析（ConvertFrom-CodelkJson）**：工具執行期可能寫出僅大小寫不同的重複鍵（例如 Claude Code 的 `.claude/.claude.json` 的 `projects` 同時出現 `"E:/MyProject"` 與 `"e:/MyProject"`），PowerShell 內建 `ConvertFrom-Json` 在 5.1 與 7 都會以重複鍵例外中止。渲染器與 `Test-RenderFresh` 改用 `codelk-common.ps1` 的 `ConvertFrom-CodelkJson`（自製遞迴下墜解析器，回傳大小寫敏感 `OrderedDictionary`；需 PS 5.1+，不依賴 `-AsHashtable`），可解析並原樣保留這類重複鍵。
 - **Codex 受控區塊內的外來表**：Codex CLI 啟動後會把自己的 `[tui]` 表寫進 `.codex/config.toml`，而 toml_edit 會把它插在 `# CODELK:MANAGED:END` 之前（即受控區塊內）。驗校（`Test-RenderFresh`）改用 `codelk-common.ps1` 的 `Split-CodexManagedBlock` 只取渲染器擁有的區段（`[model_providers.codelk]`、`[projects."<root>"]`、`[mcp_servers.*]`）計算雜湊，外來表不算受控內容變更；重寫時把外來表搬出受控區塊之外保留（若區塊外已有同名表頭則不重複附加）。
-- 更新 `render-state.json` 的 `render`：`rendererVersion`（目前 `1.1.4`）、`root`、`inputHash`、`inputs`、`outputs`、`managed`、`skills`；`managed` 為受控內容雜湊（JSON 的 `mcpServers` 以與 PowerShell 版本無關的 canonical JSON 計算；Codex 為 `# CODELK:MANAGED:TOP:START/END` 區塊 + `# CODELK:MANAGED:START/END` 區塊）。`inputs` 記 `.codelk/settings/mcp.json`、`.codelk/local/secrets.env`（存在時）與 `.codelk/skills`（技能清單與 `SKILL.md` 內容雜湊）；任一變動都會讓 `inputHash` 改變而觸發重建。`skills` 記錄本渲染器產生的各工具 skill stub 相對路徑 → 內容雜湊（`Test-RenderFresh` 依此驗校 stub 是否被改動或遺失）。Claude 與 Gemini 的 `managed` 雜湊相同時會是同一個值。
+- 更新 `render-state.json` 的 `render`：`rendererVersion`（目前 `1.1.5`）、`root`、`inputHash`、`inputs`、`outputs`、`managed`、`skills`；`managed` 為受控內容雜湊（JSON 的 `mcpServers` 以與 PowerShell 版本無關的 canonical JSON 計算；`.gemini/settings.json` 與 `.claude/settings.json` 以 `mcpServers`＋模型定義／`modelPicker` 計；Codex 為 `# CODELK:MANAGED:TOP:START/END` 區塊 + `# CODELK:MANAGED:START/END` 區塊；`.codex/models.codelk.json` 為整檔 SHA-256）。`inputs` 記 `.codelk/settings/mcp.json`、`.codelk/local/secrets.env`（存在時）、`.codelk/skills`（技能清單與 `SKILL.md` 內容雜湊）、`.codelk/settings/models.override.json`（存在時）與 `.codelk/local/models-cache.json`（存在時）；任一變動都會讓 `inputHash` 改變而觸發重建。`skills` 記錄本渲染器產生的各工具 skill stub 相對路徑 → 內容雜湊（`Test-RenderFresh` 依此驗校 stub 是否被改動或遺失）。
 - **技能投影（stub SKILL.md）**：`.codelk/skills/<name>/SKILL.md` 是技能唯一真實來源；`apply-settings.ps1` 在 `.claude/skills/<name>/SKILL.md`、`.codex/skills/<name>/SKILL.md`、`.gemini/skills/<name>/SKILL.md` 產生**指標 stub**（只帶 `name`／`description` frontmatter、`<!-- CODELK:SKILL-STUB:auto -->` 標記與「執行前先讀 `.codelk/skills/<name>/SKILL.md`」指示），讓三工具都能列出技能，但不複製正文與附帶檔案（兩段式載入：工具先讀 stub 的 frontmatter 觸發，代理再讀 `.codelk/skills/<name>/SKILL.md`，因此需要 Read 權限）。輸出多一行 `SKILL stubs : <UPDATED|UNCHANGED> (<N> skill(s), <M> stub(s))`。
   - 工具目錄中**非 Codelk 產生**（無 `<!-- CODELK:SKILL-STUB:auto -->` 標記）的同名 `SKILL.md` 不覆寫、不記錄、不刪除，只印黃色警告。
   - 技能更名／刪除後，舊 stub（須含標記）與其空技能目錄會被移除；工具自帶的目錄（例如 `.codex/skills/.system`）不受影響。
-  - `Test-RenderFresh` 偵測 stub 被改（`skill stub changed: <rel>`）、被刪（`skill stub missing: <rel>`）或 `.codelk/skills` 輸入變動（`render input changed (mcp.json / secrets.env / skills)`）後觸發重建。
+  - `Test-RenderFresh` 偵測 stub 被改（`skill stub changed: <rel>`）、被刪（`skill stub missing: <rel>`）或輸入變動（`render input changed (mcp.json / secrets.env / skills / models)`）後觸發重建。
 - **只比較受控內容**：工具設定檔的 `mcpServers`／Codex 受控區塊與上次相同時回報 `UNCHANGED`，不重寫整個檔案（保留工具執行期寫入的其他欄位與排版）。即使 `mcp.json` 為 `{ "mcpServers": {} }`，也會建立含 `"mcpServers": {}` 的設定檔（`CREATED`），讓後續驗校有檔可查。
 
 ### 輸出範例
@@ -484,10 +493,13 @@ MCP .claude/.claude.json   : UPDATED
 MCP .gemini/settings.json  : CREATED
 MCP .codex/config.toml     : UPDATED
 SKILL stubs : UPDATED (1 skill(s), 3 stub(s))
+MODELS      : UPDATED (claude=2/manual, codex=2/cache, gemini=3/default)
 rulesIndex  : UPDATED (sha256:ae6a7acf...)
 render      : UPDATED (sha256:3da06162...)
 Mode        : full
 ```
+
+- `MODELS` 摘要每工具為 `項目數/來源`（`manual`＝`models.override.json` 的 `lists`、`cache`＝`models-cache.json` 過濾後、`default`＝`models`／`secrets.env` 預設模型、`none`＝無清單）；`MODELS : UPDATED` 表示 Claude `modelPicker`、Gemini 模型定義或 Codex catalog 有任一副檔更新。
 
 - 剛播種或沒有任何變更時，所有狀態為 `UNCHANGED`，摘要行（`rulesIndex`、`render`）的狀態是**整份 state 是否變更**的聯集：`render` 變了（例如改了 `mcp.json`），`rulesIndex` 那行也會印 `UPDATED`。
 - `-RefreshRulesOnly` 時只印兩行摘要，結尾為：
@@ -595,6 +607,7 @@ pwsh -NoProfile -File .codelk/bin/sync-models.ps1 [-TimeoutSec 5] [-OllamaTimeou
 |---|---|---|---|
 | `anthropic` | `ANTHROPIC_BASE_URL`（預設 `https://anthropic.com`） | `ANTHROPIC_AUTH_TOKEN`，否則 `ANTHROPIC_API_KEY` | `<base>/v1/models`（base 已以 `/v1` 結尾則 `<base>/models`） |
 | `openai` | `OPENAI_BASE_URL`（預設 `https://openai.com`） | `OPENAI_API_KEY`，否則 `CODELK_API_KEY` | `<base>/models` |
+| `gemini` | `GOOGLE_GEMINI_BASE_URL`（預設 `https://generativelanguage.googleapis.com`） | `GEMINI_API_KEY` | `<base>/v1beta/models`（`x-goog-api-key`；回應名稱去除 `models/` 前綴） |
 | `ollama` | `OLLAMA_BASE_URL`（預設 `http://localhost:11434`） | 不需金鑰 | `<base>/api/tags`（短逾時） |
 
 - 讀取 `.codelk/local/secrets.env`（優先）與行程環境變數；無設定／無金鑰 → `SKIPPED : no credentials`。
@@ -610,6 +623,7 @@ pwsh -NoProfile -File .codelk/bin/sync-models.ps1 [-TimeoutSec 5] [-OllamaTimeou
     "providers": {
       "anthropic": { "endpoint": "https://.../v1/models", "models": ["..."] },
       "openai":    { "endpoint": "https://.../models",    "models": ["..."] },
+      "gemini":    { "endpoint": "https://.../v1beta/models", "models": ["..."] },
       "ollama":    { "endpoint": "http://localhost:11434/api/tags", "models": ["..."] }
     }
   }
@@ -620,6 +634,7 @@ pwsh -NoProfile -File .codelk/bin/sync-models.ps1 [-TimeoutSec 5] [-OllamaTimeou
   ```text
   anthropic  : OK       12 model(s) @ https://.../v1/models
   openai     : OK       8 model(s) @ https://.../models
+  gemini     : OK       5 model(s) @ https://.../v1beta/models
   ollama     : SKIPPED  unreachable @ http://localhost:11434/api/tags
   Cache      : UPDATED (E:\MyProject\.codelk\local\models-cache.json)
   ```

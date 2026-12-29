@@ -8,6 +8,8 @@
       + ANTHROPIC_AUTH_TOKEN 或 ANTHROPIC_API_KEY → <base>/v1/models
     - OpenAI / Relay：OPENAI_BASE_URL（預設 https://openai.com）
       + OPENAI_API_KEY 或 CODELK_API_KEY → <base>/models
+    - Gemini / Relay：GOOGLE_GEMINI_BASE_URL（預設 https://generativelanguage.googleapis.com）
+      + GEMINI_API_KEY → <base>/v1beta/models（x-goog-api-key；回應名稱去除 models/ 前綴）
     - Ollama：OLLAMA_BASE_URL（預設 http://localhost:11434）→ <base>/api/tags（短逾時）
   只寫入 .codelk/local/models-cache.json（UTF-8 無 BOM + LF、原子寫入）。
   所有端點皆無設定／無金鑰／不可達時：印出警告並保留既有快取（若無舊檔則建立空快取結構），
@@ -182,7 +184,7 @@ try {
         }
     }
 
-    $providerNames = @('anthropic', 'openai', 'ollama')
+    $providerNames = @('anthropic', 'openai', 'gemini', 'ollama')
     $entries = [ordered]@{}
     foreach ($pn in $providerNames) {
         $oldEntry = Get-OldProviderEntry -OldCache $oldCache -Provider $pn
@@ -251,6 +253,33 @@ try {
             [void]$results.Add([pscustomobject]@{ Provider = 'openai'; Status = 'OK'; Detail = ('{0} model(s) @ {1}' -f $ids.Count, $oaiUrl) })
         } else {
             [void]$results.Add([pscustomobject]@{ Provider = 'openai'; Status = 'FAILED'; Detail = ('{0} @ {1}' -f $r.Error, $oaiUrl) })
+        }
+    }
+
+    # ---------------- Gemini / Relay ----------------
+    $gemBase = Get-ConfigValue -Secrets $secrets -Name 'GOOGLE_GEMINI_BASE_URL'
+    if ([string]::IsNullOrWhiteSpace($gemBase)) { $gemBase = 'https://generativelanguage.googleapis.com' }
+    $gemKey = Get-ConfigValue -Secrets $secrets -Name 'GEMINI_API_KEY'
+    if ([string]::IsNullOrWhiteSpace($gemKey)) {
+        [void]$results.Add([pscustomobject]@{ Provider = 'gemini'; Status = 'SKIPPED'; Detail = 'no credentials' })
+    } else {
+        $gemUrl = $gemBase.TrimEnd('/')
+        if ($gemUrl.EndsWith('/v1beta')) { $gemUrl = $gemUrl + '/models' } else { $gemUrl = $gemUrl + '/v1beta/models' }
+        $gemHeaders = @{ 'x-goog-api-key' = $gemKey }
+        $r = Invoke-JsonGet -Url $gemUrl -Headers $gemHeaders -RequestTimeoutSec $TimeoutSec
+        if ($r.Ok) {
+            $ids = @(Get-ModelIdsFromResponse -Data $r.Data)
+            $gemIds = New-Object System.Collections.ArrayList
+            foreach ($id in $ids) {
+                $s = ([string]$id).Trim()
+                if ($s.StartsWith('models/')) { $s = $s.Substring(7) }
+                if ($s.Length -gt 0 -and -not $gemIds.Contains($s)) { [void]$gemIds.Add($s) }
+            }
+            $entries['gemini'] = [pscustomobject][ordered]@{ endpoint = $gemUrl; models = [object[]]$gemIds.ToArray() }
+            $successCount++
+            [void]$results.Add([pscustomobject]@{ Provider = 'gemini'; Status = 'OK'; Detail = ('{0} model(s) @ {1}' -f $gemIds.Count, $gemUrl) })
+        } else {
+            [void]$results.Add([pscustomobject]@{ Provider = 'gemini'; Status = 'FAILED'; Detail = ('{0} @ {1}' -f $r.Error, $gemUrl) })
         }
     }
 

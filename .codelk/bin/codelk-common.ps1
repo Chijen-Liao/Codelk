@@ -13,7 +13,7 @@ $ErrorActionPreference = 'Stop'
 $script:Utf8NoBom = [System.Text.UTF8Encoding]::new($false)
 $script:AcquiredLock = $false
 $script:LockPath = ''
-$script:RendererVersion = '1.1.4'
+$script:RendererVersion = '1.1.5'
 $script:ManagedStart = '<!-- CODELK:MANAGED:START -->'
 $script:ManagedEnd = '<!-- CODELK:MANAGED:END -->'
 $script:SkillStubMarker = '<!-- CODELK:SKILL-STUB:auto -->'
@@ -777,6 +777,264 @@ function Get-CodelkSkillsInputHash {
     return ('sha256:' + (Get-Sha256Hex -Text ($entries.ToArray() -join "`n")))
 }
 
+function ConvertFrom-CodelkModelList {
+    # 解析 models.override.json 的 lists.<tool>：元素可為字串（"id" 或 "id=Label"）或 {model/id, label}
+    param([object]$Value)
+    $out = New-Object System.Collections.ArrayList
+    if ($null -eq $Value) { return @() }
+    $items = @()
+    if ($Value -is [string]) { $items = @([string]$Value) }
+    elseif ($Value -is [System.Collections.IDictionary]) { $items = @($Value) }
+    elseif ($Value -is [System.Collections.IEnumerable]) { $items = @($Value) }
+    else { $items = @($Value) }
+    foreach ($item in $items) {
+        $id = ''
+        $label = ''
+        if ($item -is [string]) {
+            $s = [string]$item
+            $eq = $s.IndexOf('=')
+            if ($eq -gt 0) {
+                $id = $s.Substring(0, $eq).Trim()
+                $label = $s.Substring($eq + 1).Trim()
+            } else {
+                $id = $s.Trim()
+            }
+        } else {
+            $id = [string](Get-Prop -Object $item -Name 'model')
+            if ([string]::IsNullOrWhiteSpace($id)) { $id = [string](Get-Prop -Object $item -Name 'id') }
+            $label = [string](Get-Prop -Object $item -Name 'label')
+            $id = $id.Trim()
+            $label = $label.Trim()
+        }
+        if ($id.Length -eq 0) { continue }
+        $dup = $false
+        foreach ($e in $out) { if ([string]$e.Id -eq $id) { $dup = $true; break } }
+        if ($dup) { continue }
+        [void]$out.Add([pscustomobject]@{ Id = $id; Label = $label })
+    }
+    return @($out.ToArray())
+}
+
+function Get-CodelkModelOverride {
+    # 讀取 .codelk/settings/models.override.json（模型選單設定；文件：models.override.json）
+    # 欄位：auto（預設 true，允許採用 models-cache.json 的清單）、replaceBuiltInOptions（Claude 用，預設 true）、
+    #       models.{claude,codex,gemini}（預設模型／清單 fallback）、lists.{claude,codex,gemini}（手寫清單）。
+    $result = [pscustomobject]@{
+        Exists                = $false
+        Valid                 = $true
+        Error                 = ''
+        InputHash             = ('sha256:' + (Get-Sha256Hex -Text 'absent'))
+        Auto                  = $true
+        ReplaceBuiltInOptions = $true
+        Models                = [pscustomobject]@{ claude = ''; codex = ''; gemini = '' }
+        Lists                 = [pscustomobject]@{ claude = @(); codex = @(); gemini = @() }
+    }
+    $path = [System.IO.Path]::Combine([System.IO.Path]::Combine([System.IO.Path]::Combine($script:Root, '.codelk'), 'settings'), 'models.override.json')
+    if (-not [System.IO.File]::Exists($path)) { return $result }
+    $text = Read-Text -Path $path
+    $result.Exists = $true
+    $result.InputHash = 'sha256:' + (Get-Sha256Hex -Text $text)
+    $doc = $null
+    try {
+        $doc = ConvertFrom-CodelkJson -Text $text
+    } catch {
+        $result.Valid = $false
+        $result.Error = $_.Exception.Message
+        return $result
+    }
+    if ($null -eq $doc -or -not ($doc -is [System.Collections.IDictionary])) {
+        $result.Valid = $false
+        $result.Error = '根層必須是 JSON 物件'
+        return $result
+    }
+    $autoRaw = Get-Prop -Object $doc -Name 'auto'
+    if ($null -ne $autoRaw) { $result.Auto = [bool]$autoRaw }
+    $repRaw = Get-Prop -Object $doc -Name 'replaceBuiltInOptions'
+    if ($null -ne $repRaw) { $result.ReplaceBuiltInOptions = [bool]$repRaw }
+    $modelsDoc = Get-Prop -Object $doc -Name 'models'
+    $listsDoc = Get-Prop -Object $doc -Name 'lists'
+    $newModels = [ordered]@{ claude = ''; codex = ''; gemini = '' }
+    $newLists = [ordered]@{ claude = @(); codex = @(); gemini = @() }
+    foreach ($tool in @('claude', 'codex', 'gemini')) {
+        $m = Get-Prop -Object $modelsDoc -Name $tool
+        if ($null -ne $m) { $newModels[$tool] = ([string]$m).Trim() }
+        if ($listsDoc -is [System.Collections.IDictionary]) {
+            $listVal = Get-Prop -Object $listsDoc -Name $tool
+            $newLists[$tool] = @(ConvertFrom-CodelkModelList -Value $listVal)
+        }
+    }
+    $result.Models = [pscustomobject]$newModels
+    $result.Lists = [pscustomobject]$newLists
+    return $result
+}
+
+function Get-CodelkModelCache {
+    # 讀取 .codelk/local/models-cache.json（sync-models.ps1 產生的遠端模型清單快取）
+    # InputHash 只涵蓋各 provider 的模型 id 清單（忽略 updatedAt，避免每次同步都無謂重建）
+    $result = [pscustomobject]@{
+        Exists    = $false
+        Valid     = $true
+        InputHash = ('sha256:' + (Get-Sha256Hex -Text 'absent'))
+        Providers = [pscustomobject]@{ anthropic = @(); openai = @(); gemini = @(); ollama = @() }
+    }
+    $path = [System.IO.Path]::Combine([System.IO.Path]::Combine([System.IO.Path]::Combine($script:Root, '.codelk'), 'local'), 'models-cache.json')
+    if (-not [System.IO.File]::Exists($path)) { return $result }
+    $result.Exists = $true
+    $text = Read-Text -Path $path
+    $doc = $null
+    try {
+        $doc = ConvertFrom-CodelkJson -Text $text
+    } catch {
+        $result.Valid = $false
+        $result.InputHash = 'sha256:' + (Get-Sha256Hex -Text ('invalid:' + $text))
+        return $result
+    }
+    $providersDoc = Get-Prop -Object $doc -Name 'providers'
+    $lines = New-Object System.Collections.ArrayList
+    $newProviders = [ordered]@{ anthropic = @(); openai = @(); gemini = @(); ollama = @() }
+    foreach ($pn in @('anthropic', 'openai', 'gemini', 'ollama')) {
+        $arr = New-Object System.Collections.ArrayList
+        $entry = Get-Prop -Object $providersDoc -Name $pn
+        $m = Get-Prop -Object $entry -Name 'models'
+        if ($null -ne $m) {
+            foreach ($x in @($m)) {
+                $s = ([string]$x).Trim()
+                if ($s.Length -gt 0) { [void]$arr.Add($s) }
+            }
+        }
+        $newProviders[$pn] = @($arr.ToArray())
+        [void]$lines.Add($pn + ':' + ($arr.ToArray() -join ','))
+    }
+    $result.Providers = [pscustomobject]$newProviders
+    $result.InputHash = 'sha256:' + (Get-Sha256Hex -Text ($lines.ToArray() -join "`n"))
+    return $result
+}
+
+function Get-CodelkDefaultModel {
+    # 各工具的預設模型（來自 secrets.env／行程環境變數）
+    param([string]$Tool, [object]$Secrets)
+    if ($Tool -eq 'claude') { return (Get-CodelkValue -Secrets $Secrets -Name 'ANTHROPIC_MODEL') }
+    if ($Tool -eq 'codex') {
+        $m = Get-CodelkValue -Secrets $Secrets -Name 'CODEX_MODEL'
+        if ([string]::IsNullOrWhiteSpace($m)) { $m = Get-CodelkValue -Secrets $Secrets -Name 'OPENAI_MODEL' }
+        return $m
+    }
+    if ($Tool -eq 'gemini') { return (Get-CodelkValue -Secrets $Secrets -Name 'GEMINI_MODEL') }
+    return ''
+}
+
+function Resolve-CodelkModelEntries {
+    # 解析某工具的 /model 選單項目：lists（手寫） > models-cache（auto=true 時依家族過濾） > 預設模型
+    param(
+        [string]$Tool,
+        [object]$Override,
+        [object]$Cache,
+        [string]$DefaultModel
+    )
+    $manual = @()
+    if ($null -ne $Override) {
+        $lists = Get-Prop -Object $Override -Name 'Lists'
+        if ($null -ne $lists) { $manual = @(Get-Prop -Object $lists -Name $Tool) }
+    }
+    if ($manual.Count -gt 0) {
+        return [pscustomobject]@{ Source = 'manual'; Entries = @($manual) }
+    }
+    $auto = $true
+    if ($null -ne $Override) { $auto = [bool](Get-Prop -Object $Override -Name 'Auto') }
+    $pref = ''
+    if ($null -ne $Override) {
+        $pref = [string](Get-Prop -Object (Get-Prop -Object $Override -Name 'Models') -Name $Tool)
+    }
+    if ([string]::IsNullOrWhiteSpace($pref)) { $pref = $DefaultModel }
+    if ($auto -and $null -ne $Cache -and [bool](Get-Prop -Object $Cache -Name 'Exists') -and [bool](Get-Prop -Object $Cache -Name 'Valid')) {
+        $provider = 'anthropic'
+        if ($Tool -eq 'codex') { $provider = 'openai' }
+        elseif ($Tool -eq 'gemini') { $provider = 'gemini' }
+        $ids = @(Get-Prop -Object (Get-Prop -Object $Cache -Name 'Providers') -Name $provider)
+        if ($ids.Count -gt 0) {
+            $pattern = '(?i)(claude|opus|sonnet|haiku|fable)'
+            if ($Tool -eq 'codex') { $pattern = '(?i)(^gpt-|^o[0-9]|codex)' }
+            elseif ($Tool -eq 'gemini') { $pattern = '(?i)(gemini|gemma|learnlm)' }
+            $matched = @($ids | Where-Object { ([string]$_) -match $pattern })
+            $use = $matched
+            if ($matched.Count -eq 0) { $use = @($ids) }
+            $entries = New-Object System.Collections.ArrayList
+            $seen = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::Ordinal)
+            if (-not [string]::IsNullOrWhiteSpace($pref)) {
+                $p = $pref.Trim()
+                if ($seen.Add($p)) { [void]$entries.Add([pscustomobject]@{ Id = $p; Label = '' }) }
+            }
+            foreach ($id in $use) {
+                $s = ([string]$id).Trim()
+                if ($s.Length -gt 0 -and $seen.Add($s)) { [void]$entries.Add([pscustomobject]@{ Id = $s; Label = '' }) }
+            }
+            if ($entries.Count -gt 0) {
+                return [pscustomobject]@{ Source = 'cache'; Entries = @($entries.ToArray()) }
+            }
+        }
+    }
+    if (-not [string]::IsNullOrWhiteSpace($pref)) {
+        return [pscustomobject]@{ Source = 'default'; Entries = @([pscustomobject]@{ Id = $pref.Trim(); Label = '' }) }
+    }
+    return [pscustomobject]@{ Source = 'none'; Entries = @() }
+}
+
+function Get-GeminiManagedHash {
+    # .gemini/settings.json 受控內容（mcpServers、dynamicModelConfiguration／modelDefinitions）的 canonical 雜湊
+    param([object]$Doc, [bool]$IncludeModels = $true)
+    $servers = Get-Prop -Object $Doc -Name 'mcpServers'
+    if ($null -eq $servers) { $servers = [pscustomobject]@{} }
+    if ($IncludeModels) {
+        $exp = Get-Prop -Object $Doc -Name 'experimental'
+        $dyn = $null
+        if ($null -ne $exp) { $dyn = Get-Prop -Object $exp -Name 'dynamicModelConfiguration' }
+        $mc = Get-Prop -Object $Doc -Name 'modelConfigs'
+        $defs = $null
+        if ($null -ne $mc) { $defs = Get-Prop -Object $mc -Name 'modelDefinitions' }
+        $shape = [pscustomobject][ordered]@{
+            mcpServers                = $servers
+            dynamicModelConfiguration = $dyn
+            modelDefinitions          = $defs
+        }
+        return (Get-CanonicalJsonHash -Value $shape)
+    }
+    return (Get-CanonicalJsonHash -Value $servers)
+}
+
+function Get-ClaudeModelManagedHash {
+    # .claude/settings.json 受控內容（modelPicker）的 canonical 雜湊
+    param([object]$Doc)
+    $mp = Get-Prop -Object $Doc -Name 'modelPicker'
+    return (Get-CanonicalJsonHash -Value ([pscustomobject][ordered]@{ modelPicker = $mp }))
+}
+
+function Get-GeminiTier {
+    param([string]$Id)
+    if ($Id -match '(?i)flash-lite') { return 'flash-lite' }
+    if ($Id -match '(?i)flash') { return 'flash' }
+    if ($Id -match '(?i)pro') { return 'pro' }
+    return 'custom'
+}
+
+function Get-CodelkModelsInputHash {
+    # 模型輸入（models.override.json 全文 + models-cache.json 的 provider 模型清單）合併雜湊
+    param([object]$Override, [object]$Cache)
+    $o = $Override
+    if ($null -eq $o) { $o = Get-CodelkModelOverride }
+    $c = $Cache
+    if ($null -eq $c) { $c = Get-CodelkModelCache }
+    $oh = [string](Get-Prop -Object $o -Name 'InputHash')
+    $ch = [string](Get-Prop -Object $c -Name 'InputHash')
+    return ('sha256:' + (Get-Sha256Hex -Text ($oh + "`n" + $ch)))
+}
+
+function Get-GeminiFamily {
+    param([string]$Id)
+    if ($Id -match '^(gemini-\d+(?:\.\d+)?)') { return $Matches[1] }
+    if ($Id -match '^(gemma-\d+(?:\.\d+)?)') { return $Matches[1] }
+    return 'custom'
+}
+
 function Test-RenderFresh {
     $reasons = New-Object System.Collections.ArrayList
     $state = Read-RenderState
@@ -836,14 +1094,16 @@ function Test-RenderFresh {
         }
         $skillsInput = Get-CodelkSkillsInputHash
         $expectedInput = 'sha256:' + (Get-Sha256Hex -Text ($expectedInput + "`n" + $skillsInput))
+        $modelsInput = Get-CodelkModelsInputHash
+        $expectedInput = 'sha256:' + (Get-Sha256Hex -Text ($expectedInput + "`n" + $modelsInput))
         if ([string](Get-Prop -Object $render -Name 'inputHash') -ne $expectedInput) {
-            [void]$reasons.Add('render input changed (mcp.json / secrets.env / skills)')
+            [void]$reasons.Add('render input changed (mcp.json / secrets.env / skills / models)')
         }
         $managed = Get-Prop -Object $render -Name 'managed'
         if ($null -eq $managed) {
             [void]$reasons.Add('render managed missing')
         } else {
-            # JSON 工具設定：只驗證 mcpServers 受控內容（工具執行期可能改寫同檔其他欄位，屬正常）
+            # JSON 工具設定：JSON 檔比對受控內容（工具執行期可能改寫同檔其他欄位，屬正常）
             foreach ($rel in @('.claude/.claude.json', '.gemini/settings.json')) {
                 $expectedHash = [string](Get-Prop -Object $managed -Name $rel)
                 $abs = [System.IO.Path]::Combine($script:Root, ($rel -replace '/', [System.IO.Path]::DirectorySeparatorChar))
@@ -858,11 +1118,52 @@ function Test-RenderFresh {
                     [void]$reasons.Add(('output unparseable: ' + $rel))
                     continue
                 }
-                $servers = Get-Prop -Object $doc -Name 'mcpServers'
-                if ($null -eq $servers) { $servers = [pscustomobject]@{} }
-                $actual = Get-CanonicalJsonHash -Value $servers
+                $actual = ''
+                if ($rel -eq '.gemini/settings.json') {
+                    $actual = Get-GeminiManagedHash -Doc $doc -IncludeModels $true
+                } else {
+                    $servers = Get-Prop -Object $doc -Name 'mcpServers'
+                    if ($null -eq $servers) { $servers = [pscustomobject]@{} }
+                    $actual = Get-CanonicalJsonHash -Value $servers
+                }
                 if ($actual -ne $expectedHash) {
                     [void]$reasons.Add(('managed content changed: ' + $rel))
+                }
+            }
+            # Claude 模型選單（.claude/settings.json 的 modelPicker）
+            $claudeSettingsRel = '.claude/settings.json'
+            $claudeSettingsExpected = [string](Get-Prop -Object $managed -Name $claudeSettingsRel)
+            if ($claudeSettingsExpected.Length -gt 0) {
+                $csAbs = [System.IO.Path]::Combine($script:Root, ($claudeSettingsRel -replace '/', [System.IO.Path]::DirectorySeparatorChar))
+                if (-not [System.IO.File]::Exists($csAbs)) {
+                    [void]$reasons.Add(('output missing: ' + $claudeSettingsRel))
+                } else {
+                    $csDoc = $null
+                    try {
+                        $csDoc = ConvertFrom-CodelkJson -Text (Read-Text -Path $csAbs)
+                    } catch {
+                        [void]$reasons.Add(('output unparseable: ' + $claudeSettingsRel))
+                    }
+                    if ($null -ne $csDoc) {
+                        $actualCs = Get-ClaudeModelManagedHash -Doc $csDoc
+                        if ($actualCs -ne $claudeSettingsExpected) {
+                            [void]$reasons.Add(('managed content changed: ' + $claudeSettingsRel))
+                        }
+                    }
+                }
+            }
+            # Codex 模型 catalog 檔（.codex/models.codelk.json）
+            $codexCatalogRel = '.codex/models.codelk.json'
+            $codexCatalogExpected = [string](Get-Prop -Object $managed -Name $codexCatalogRel)
+            if ($codexCatalogExpected.Length -gt 0) {
+                $ccAbs = [System.IO.Path]::Combine($script:Root, ($codexCatalogRel -replace '/', [System.IO.Path]::DirectorySeparatorChar))
+                if (-not [System.IO.File]::Exists($ccAbs)) {
+                    [void]$reasons.Add(('output missing: ' + $codexCatalogRel))
+                } else {
+                    $ccHash = 'sha256:' + (Get-FileSha256 -Path $ccAbs)
+                    if ($ccHash -ne $codexCatalogExpected) {
+                        [void]$reasons.Add(('managed content changed: ' + $codexCatalogRel))
+                    }
                 }
             }
             # Codex TOML：只驗證 # CODELK:MANAGED:START/END 受控區塊

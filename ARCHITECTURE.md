@@ -68,7 +68,7 @@ Codelk-Ecosystem/
 ├── .codelk/                             # 專案本地單一真實來源（Project SSOT — 三分法）
 │   ├── manifest.json                    # 【納入 Git】唯一版本、雙通道 Hash 清單與遷移來源紀錄
 │   ├── bin/                             # 【納入 Git / 框架所有】由 sync-framework.ps1 維護
-│   │   ├── apply-settings.ps1           # 原生設定合併寫入器 + AGENTS 索引寫入器
+│   │   ├── apply-settings.ps1           # 原生設定合併寫入器 + AGENTS 索引寫入器 + /model 選單渲染
 │   │   ├── sync-models.ps1              # 模型清單更新器（僅寫 local/models-cache.json）
 │   │   └── new-launcher-shortcuts.ps1   # 啟動器捷徑生成器（start-*.lnk）
 │   ├── eco/                             # 【納入 Git / 生態所有】由 sync-ecosystem.ps1 維護（唯讀消費）
@@ -78,7 +78,7 @@ Codelk-Ecosystem/
 │   │   └── skills/                      # 從生態庫拉取的共用技能（實體 Vendoring）
 │   ├── project/                         # 【納入 Git / 專案所有】團隊手寫業務資產（同步永不覆蓋）
 │   │   ├── rules/project-rules.md       # 本專案專屬業務架構規範
-│   │   ├── models.override.json         # (選配) 專案模型路由覆寫（最高優先級）
+│   │   ├── models.override.json         # (選配) 模型選單覆寫：lists（手寫）／models（預設）／auto／replaceBuiltInOptions；apply-settings 消費
 │   │   └── skills/                      # 本專案專屬技能
 │   └── local/                           # 【.gitignore / 本機私密】本機私密與動態快取狀態
 │       ├── secrets.env                  # 純 KEY=VALUE 本機金鑰與端點
@@ -144,6 +144,7 @@ v9 以 `.codelk/eco/` 與 `.codelk/project/` 兩個獨立子資料夾區分「�
 - 未來若納入某個**領域生態庫**的資產，直接放進同名目錄（例：生態規則 → `.codelk/rules/`、技能 → `.codelk/skills/`、MCP → `.codelk/settings/mcp.json`），**不另開 `eco/` 之類的獨立資料夾**。
 - 來源區分改由 `.codelk/manifest.json` 追蹤（記錄每個檔案來自哪個生態庫與版本／Hash），同步器據此判斷哪些檔案受管、哪些是專案自有、衝突時如何處理。
 - 此做法與「`.codelk/` 對應 `.claude/` 慣例」一致，也相容 v9 的雙通道同步與 Hash 校驗機制；差別只在檔案落點，不在機制。
+- **模型選單（`/model`）由 `apply-settings.ps1` 渲染**：對應 v9 的「模型路由」規格，三個 CLI 的 `/model` 可選清單寫入 `.claude/settings.json` 的 `modelPicker`、`.gemini/settings.json` 的 `modelConfigs` + `experimental.dynamicModelConfiguration`、`.codex/models.codelk.json` 與 `.codex/config.toml` 的 `model_catalog_json`。來源優先序：`models.override.json` 的 `lists` > `models-cache.json`（`auto=true`，由 `sync-models.ps1` 查詢 Anthropic／OpenAI／Gemini／Ollama 端點，依家族過濾） > `models`／`secrets.env` 預設模型。`Test-RenderFresh` 以 `managed` 內的雜湊驗校（與 MCP 設定同一套機制）；所有渲染保留工具設定的其他欄位。
 - **技能投影採指標 stub 而非 Junction**：`.codelk/skills/<name>/SKILL.md` 是唯一真實來源，`apply-settings.ps1` 在三工具 `skills/` 目錄各產生一個帶 `CODELK:SKILL-STUB:auto` 標記的 stub `SKILL.md`（frontmatter + 指向真實檔的指示），並記入 `render-state.json` 的 `skills` 雜湊。相較於 Windows Junction：跨平台、不需特殊權限、內容單一且可被 `Test-RenderFresh` 驗校；代價是兩段式載入（工具先讀 stub，代理再讀 `.codelk/skills/<name>/SKILL.md`，需要 Read 權限）。實測 Gemini CLI 不跟隨巢狀 Junction，只認直接位於 `skills/<name>` 的目錄，因此以 stub 統一三工具。
 - **shared 不獨立版控（只有模式 A）**：v9 把 Codelk-Ecosystem 視為可獨立演進的倉庫（模式 B：shared 倉庫 `git init` 後直接維護 `.codelk/rules/**` 等）。本母版不採用：shared 只是母版 `.codelk/` 共用資產的派發產物，改動永遠先進母版（模式 A）、重新派生 shared、再由 framework 端 `sync-shared.ps1` 推給各專案。專案寫出可共享的技能／規則時，由母版維護者手動移植回母版、驗證、commit（見 [docs/MAINTAINING.md](docs/MAINTAINING.md)「回灌 shared 資產到母版」）。好處：SSOT 唯一、shared 版號與母版一致、不需回灌腳本；代價：回灌靠人工、單一 shared 會推給所有專案（領域專屬技能不要放進母版）。
 

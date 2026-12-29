@@ -1,10 +1,10 @@
 {
-  "$schema": "https://example.invalid/codelk/models-cache.schema.json",
+  "schema": "codelk-models-cache.v1",
   "updatedAt": "",
-  "source": "",
-  "models": {
-    "claude": [],
-    "codex": [],
-    "gemini": []
+  "providers": {
+    "anthropic": { "endpoint": "", "models": [] },
+    "openai": { "endpoint": "", "models": [] },
+    "gemini": { "endpoint": "", "models": [] },
+    "ollama": { "endpoint": "", "models": [] }
   }
 }

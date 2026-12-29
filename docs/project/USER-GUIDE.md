@@ -53,7 +53,7 @@ pwsh -NoProfile -File start-vs-code.ps1
 `pwsh -NoProfile -File start-vs-code.ps1 -IsolatedProfile`（或 `-UserDataDir <dir>` 自訂目錄），
 或雙擊 `start-vs-code-isolated.lnk`。
 
-**預期**：`apply-settings.ps1` 印出 `AGENTS.md`、三工具 `MCP`、`SKILL stubs`、`rulesIndex`、`render` 行與
+**預期**：`apply-settings.ps1` 印出 `AGENTS.md`、三工具 `MCP`、`SKILL stubs`、`MODELS`、`rulesIndex`、`render` 行與
 `Mode        : full`；一次性驗證指令回覆 `OK` 且退出碼 0。結束後 `.codelk/local/render-state.json` 的
 `activeSessions` 應為 `[]`。
 
@@ -77,6 +77,12 @@ pwsh -NoProfile -File start-vs-code.ps1
   - 剛播種的範本 `mcp.json` 是 `{ "mcpServers": {} }`（無 MCP）；需要時再把 Server 定義加進去：`mcpServers` 下每個具名 server 需有 `command` 或 `url`（例如 `{ "command": "npx", "args": ["-y", "<套件>"], "env": { "API_KEY": "${EXAMPLE_API_KEY}" } }` 或 `{ "url": "https://..." }`）；只有值「整串」為 `${VAR}` 的 `env` 項會轉成 Codex 的 `env_vars`。
 - **技能**：把技能放在 `.codelk/skills/<name>/SKILL.md`（唯一真實來源，附帶檔案也放同一目錄）。渲染時會在 `.claude/skills/<name>/SKILL.md`、`.codex/skills/<name>/SKILL.md`、`.gemini/skills/<name>/SKILL.md` 產生**指標 stub**：只帶 `name`／`description` frontmatter 與「執行前先讀 `.codelk/skills/<name>/SKILL.md`」指示，讓 Claude Code／Codex／Gemini 都能列出技能；正文與附帶檔案不複製，由代理按需讀取（需要 Read 權限）。工具目錄中非 Codelk 產生的同名 `SKILL.md` 會保留並警告；不要手改 stub（會被驗校為 `skill stub changed` 並由 `apply-settings.ps1` 重建）。
 
+- **模型選單（`/model`）**：`apply-settings.ps1` 依優先序 `models.override.json` 的 `lists.<tool>`（手寫）→ `models-cache.json`（`auto=true` 時過濾家族）→ `models.<tool>` → `secrets.env` 的預設模型，寫入：
+  - `.claude/settings.json` → `modelPicker`（`replaceBuiltInOptions`、`options`）
+  - `.gemini/settings.json` → `experimental.dynamicModelConfiguration = true` + `modelConfigs.modelDefinitions`
+  - `.codex/models.codelk.json`（過濾後 catalog）+ `.codex/config.toml` 頂層 `model_catalog_json = "models.codelk.json"`
+  - 要固定 `/model` 清單就在 `.codelk/settings/models.override.json` 填 `lists`（`"id"` 或 `"id=Label"`）；想自動向端點抓清單先跑 `sync-models.ps1`，再跑 `apply-settings.ps1`。哪裡都沒設定時退回 `secrets.env` 的預設模型（只顯示一個選項）。
+
 ```powershell
 pwsh -NoProfile -File .codelk/bin/apply-settings.ps1
 pwsh -NoProfile -File .codelk/bin/apply-settings.ps1 -RefreshRulesOnly   # 只刷 AGENTS.md 索引
@@ -84,11 +90,12 @@ pwsh -NoProfile -File .codelk/bin/apply-settings.ps1 -RefreshRulesOnly   # 只�
 
 ## 步驟 4：同步模型清單
 
-只寫 `.codelk/local/models-cache.json`，不輸出金鑰：
+只寫 `.codelk/local/models-cache.json`，不輸出金鑰；再跑 `apply-settings.ps1` 才會把清單套進三個 CLI 的 `/model` 選單（`MODELS` 行會顯示各工具數量／來源）：
 
 ```powershell
 pwsh -NoProfile -File .codelk/bin/sync-models.ps1
 pwsh -NoProfile -File .codelk/bin/sync-models.ps1 -SkipOllama
+pwsh -NoProfile -File .codelk/bin/apply-settings.ps1
 ```
 
 ## 步驟 5：接收上游更新

@@ -22,8 +22,14 @@
       stub 只含 frontmatter（name／description）與指向 .codelk/skills/<name>/SKILL.md 的指示，正文與附帶
       檔案仍只存在 .codelk/skills（單一真實來源）；工具目錄中非 Codelk 產生（無 CODELK:SKILL-STUB:auto
       標記）的同名 SKILL.md 不覆寫、不記錄、不刪除，只印警告；技能移除後刪除含標記的舊 stub 與空目錄
-    - 計算輸入（mcp.json、secrets.env、.codelk/skills）與三份產物受控內容及 skill stub 的 SHA-256，記入
-      render-state.json 的 render 欄位
+    - 渲染三工具的 /model 選單（清單來源：models.override.json 的 lists > models-cache.json（auto=true 時依家族
+      過濾） > models.override.json 的 models > secrets.env 的預設模型）：
+        .claude/settings.json  modelPicker（replaceBuiltInOptions + options）
+        .gemini/settings.json  experimental.dynamicModelConfiguration + modelConfigs.modelDefinitions
+        .codex/models.codelk.json（過濾後的 Codex catalog）+ .codex/config.toml 頂層 model_catalog_json
+      保留各工具設定的其他欄位；清單為空時不建立該工具的模型設定
+    - 計算輸入（mcp.json、secrets.env、.codelk/skills、models.override.json、models-cache.json）與三份
+      產物受控內容、skill stub、模型 catalog 的 SHA-256，記入 render-state.json 的 render 欄位
 .PARAMETER LockHeld
   呼叫方已持有 .sync.lock；驗證鎖檔存在後沿用，不釋放，並略過自身的活躍會話檢查。
 .PARAMETER RefreshRulesOnly
@@ -327,41 +333,98 @@ function Render-JsonToolSettings {
     param(
         [string]$RelPath,
         [string]$Tool,
-        [object]$Servers
+        [object]$Servers,
+        [object[]]$ModelEntries = @(),
+        [bool]$PruneModels = $false
     )
     $abs = [System.IO.Path]::Combine($script:Root, ($RelPath -replace '/', [System.IO.Path]::DirectorySeparatorChar))
     $exists = [System.IO.File]::Exists($abs)
+    $oldText = ''
     $doc = $null
     if ($exists) {
-        $text = Read-Text -Path $abs
-        if (-not [string]::IsNullOrWhiteSpace($text)) {
+        $oldText = Read-Text -Path $abs
+        if (-not [string]::IsNullOrWhiteSpace($oldText)) {
             try {
-                $doc = ConvertFrom-CodelkJson -Text $text
+                $doc = ConvertFrom-CodelkJson -Text $oldText
             } catch {
                 Stop-Apply ('{0} 無法解析為 JSON，拒絕覆寫：{1}' -f $RelPath, $_.Exception.Message)
             }
         }
     }
+    $isGemini = ($Tool -eq 'gemini')
+    $hasModels = ($isGemini -and $null -ne $ModelEntries -and @($ModelEntries).Count -gt 0)
+    $origDoc = $doc
     if ($null -eq $doc) { $doc = New-Object System.Collections.Specialized.OrderedDictionary ([System.StringComparer]::Ordinal) }
 
     $rendered = ConvertTo-JsonToolObject -Tool $Tool -Servers $Servers
-    $managedHash = Get-CanonicalJsonHash -Value $rendered
 
-    # 受控內容（mcpServers）相同即視為 UNCHANGED：工具執行期可能改寫同檔其他欄位或排版，
-    # 不因這些差異重寫整個檔案（避免與執行期狀態互踩）。
-    $oldText = ''
-    if ($exists) { $oldText = Read-Text -Path $abs }
-    if ($exists) {
-        $currentServers = Get-Prop -Object $doc -Name 'mcpServers'
-        if ($null -eq $currentServers) { $currentServers = [pscustomobject]@{} }
-        $currentHash = Get-CanonicalJsonHash -Value $currentServers
-        if ($currentHash -eq $managedHash) {
-            $fileHash = Get-FileSha256 -Path $abs
-            return [pscustomobject]@{ RelPath = $RelPath; Status = 'UNCHANGED'; FileHash = ('sha256:' + $fileHash); ManagedHash = $managedHash }
+    # 先算出舊檔的受控內容雜湊（在修改 $doc 之前）
+    $oldManagedHash = ''
+    if ($exists -and $null -ne $origDoc) {
+        if ($isGemini) {
+            $oldManagedHash = Get-GeminiManagedHash -Doc $origDoc -IncludeModels $true
+        } else {
+            $origServers = Get-Prop -Object $origDoc -Name 'mcpServers'
+            if ($null -eq $origServers) { $origServers = [pscustomobject]@{} }
+            $oldManagedHash = Get-CanonicalJsonHash -Value $origServers
         }
     }
 
+    if ($isGemini -and $hasModels) {
+        $expObj = Get-Prop -Object $doc -Name 'experimental'
+        if ($null -eq $expObj -or -not ($expObj -is [System.Collections.IDictionary])) {
+            $expObj = New-Object System.Collections.Specialized.OrderedDictionary ([System.StringComparer]::Ordinal)
+        }
+        Set-Prop -Object $expObj -Name 'dynamicModelConfiguration' -Value $true
+        Set-Prop -Object $doc -Name 'experimental' -Value $expObj
+        $mcObj = Get-Prop -Object $doc -Name 'modelConfigs'
+        if ($null -eq $mcObj -or -not ($mcObj -is [System.Collections.IDictionary])) {
+            $mcObj = New-Object System.Collections.Specialized.OrderedDictionary ([System.StringComparer]::Ordinal)
+        }
+        $defsObj = New-Object System.Collections.Specialized.OrderedDictionary ([System.StringComparer]::Ordinal)
+        foreach ($e in @($ModelEntries)) {
+            $id = [string](Get-Prop -Object $e -Name 'Id')
+            $label = [string](Get-Prop -Object $e -Name 'Label')
+            if ([string]::IsNullOrWhiteSpace($label)) { $label = $id }
+            $defsObj[$id] = [pscustomobject][ordered]@{
+                displayName       = $label
+                tier              = (Get-GeminiTier -Id $id)
+                family            = (Get-GeminiFamily -Id $id)
+                isPreview         = $false
+                isVisible         = $true
+                dialogDescription = 'Listed from relay model list'
+            }
+        }
+        Set-Prop -Object $mcObj -Name 'modelDefinitions' -Value $defsObj
+        Set-Prop -Object $doc -Name 'modelConfigs' -Value $mcObj
+    } elseif ($isGemini -and $PruneModels -and $doc -is [System.Collections.IDictionary]) {
+        # 先前由本渲染器寫入、現在清單變空：移除受控模型鍵（保留其他設定）
+        $expObj = Get-Prop -Object $doc -Name 'experimental'
+        if ($null -ne $expObj -and $expObj -is [System.Collections.IDictionary]) {
+            if ($expObj.Contains('dynamicModelConfiguration')) { $expObj.Remove('dynamicModelConfiguration') }
+            if ($expObj.Count -eq 0) { $doc.Remove('experimental') }
+        }
+        $mcObj = Get-Prop -Object $doc -Name 'modelConfigs'
+        if ($null -ne $mcObj -and $mcObj -is [System.Collections.IDictionary]) {
+            if ($mcObj.Contains('modelDefinitions')) { $mcObj.Remove('modelDefinitions') }
+            if ($mcObj.Count -eq 0) { $doc.Remove('modelConfigs') }
+        }
+    }
     Set-Prop -Object $doc -Name 'mcpServers' -Value $rendered
+
+    if ($isGemini) {
+        $managedHash = Get-GeminiManagedHash -Doc $doc -IncludeModels $true
+    } else {
+        $managedHash = Get-CanonicalJsonHash -Value $rendered
+    }
+
+    # 受控內容相同即視為 UNCHANGED：工具執行期可能改寫同檔其他欄位或排版，
+    # 不因這些差異重寫整個檔案（避免與執行期狀態互踩）。
+    if ($exists -and $oldManagedHash -eq $managedHash) {
+        $fileHash = Get-FileSha256 -Path $abs
+        return [pscustomobject]@{ RelPath = $RelPath; Status = 'UNCHANGED'; FileHash = ('sha256:' + $fileHash); ManagedHash = $managedHash }
+    }
+
     $newText = ConvertTo-JsonText -Value $doc
     # 即使 mcpServers 為空也建立檔案：render-state 的受控雜湊驗校需要該檔存在。
     Write-TextAtomic -Path $abs -Content $newText
@@ -435,20 +498,27 @@ function Get-TomlUnmanagedServers {
 }
 
 function Build-CodexTopBlock {
-    # TOML 頂層鍵（必須位於第一個 [table] 之前）：依 secrets.env 的 gateway 設定寫入 model/model_provider。
-    param([object]$Gateway)
-    if ($null -eq $Gateway) { return '' }
-    $model = [string](Get-Prop -Object $Gateway -Name 'Model')
-    $baseUrl = [string](Get-Prop -Object $Gateway -Name 'BaseUrl')
-    if ([string]::IsNullOrWhiteSpace($model) -and [string]::IsNullOrWhiteSpace($baseUrl)) { return '' }
+    # TOML 頂層鍵（必須位於第一個 [table] 之前）：依 secrets.env 的 gateway 設定寫入 model/model_provider，
+    # 並在產生 models.codelk.json 時寫入 model_catalog_json。
+    param([object]$Gateway, [string]$CatalogFile = '')
+    $model = ''
+    $baseUrl = ''
+    if ($null -ne $Gateway) {
+        $model = [string](Get-Prop -Object $Gateway -Name 'Model')
+        $baseUrl = [string](Get-Prop -Object $Gateway -Name 'BaseUrl')
+    }
+    if ([string]::IsNullOrWhiteSpace($model) -and [string]::IsNullOrWhiteSpace($baseUrl) -and [string]::IsNullOrWhiteSpace($CatalogFile)) { return '' }
     $lines = New-Object System.Collections.ArrayList
     [void]$lines.Add($script:TomlTopManagedStart)
-    [void]$lines.Add('# 下列鍵由 .codelk/bin/apply-settings.ps1 依 .codelk/local/secrets.env 生成，請勿手動編輯。')
+    [void]$lines.Add('# 下列鍵由 .codelk/bin/apply-settings.ps1 依 .codelk/local/secrets.env 與模型設定生成，請勿手動編輯。')
     if (-not [string]::IsNullOrWhiteSpace($model)) {
         [void]$lines.Add(('model = {0}' -f (ConvertTo-TomlString -Value $model)))
     }
     if (-not [string]::IsNullOrWhiteSpace($baseUrl)) {
         [void]$lines.Add('model_provider = "codelk"')
+    }
+    if (-not [string]::IsNullOrWhiteSpace($CatalogFile)) {
+        [void]$lines.Add(('model_catalog_json = {0}' -f (ConvertTo-TomlString -Value $CatalogFile)))
     }
     [void]$lines.Add($script:TomlTopManagedEnd)
     return ($lines.ToArray() -join "`n")
@@ -538,7 +608,8 @@ function Render-CodexConfig {
     param(
         [string]$RelPath,
         [object]$Servers,
-        [object]$Gateway
+        [object]$Gateway,
+        [string]$CatalogFile = ''
     )
     $abs = [System.IO.Path]::Combine($script:Root, ($RelPath -replace '/', [System.IO.Path]::DirectorySeparatorChar))
     $exists = [System.IO.File]::Exists($abs)
@@ -563,7 +634,7 @@ function Render-CodexConfig {
     if ($oldNl -ne "`n") { $block = $block -replace "`n", $oldNl }
 
     # 頂層受控區塊（model/model_provider 必須在首個 [table] 之前；區塊本身不帶 table 標頭）
-    $topBlock = (Build-CodexTopBlock -Gateway $Gateway) -replace "`r`n", "`n"
+    $topBlock = (Build-CodexTopBlock -Gateway $Gateway -CatalogFile $CatalogFile) -replace "`r`n", "`n"
     if ($oldNl -ne "`n" -and $topBlock.Length -gt 0) { $topBlock = $topBlock -replace "`n", $oldNl }
     $tsIdx = $oldText.IndexOf($script:TomlTopManagedStart, [System.StringComparison]::Ordinal)
     $teIdx = -1
@@ -665,6 +736,211 @@ function Render-CodexConfig {
     $status = 'CREATED'
     if ($exists) { $status = 'UPDATED' }
     return [pscustomobject]@{ RelPath = $RelPath; Status = $status; FileHash = $fileHash; ManagedHash = $managedHash }
+}
+
+function Render-ClaudeModelSettings {
+    # 寫入 .claude/settings.json 的 modelPicker（Claude Code 隔離模式下 .claude/ 為 CLAUDE_CONFIG_DIR；
+    # 依 CLAUDE_CONFIG_DIR 規則 .claude/settings.json 等同 user settings，modelPicker 有效）。
+    # 以受控欄位 modelPicker 是否相符判斷 UNCHANGED；保留工具或其他欄位。
+    param([object]$Entries, [bool]$ReplaceBuiltInOptions)
+    $rel = '.claude/settings.json'
+    $abs = [System.IO.Path]::Combine($script:Root, ($rel -replace '/', [System.IO.Path]::DirectorySeparatorChar))
+    $exists = [System.IO.File]::Exists($abs)
+    $oldText = ''
+    $doc = $null
+    $isEmpty = ($null -eq $Entries -or @($Entries).Count -eq 0)
+    if (-not $exists -and $isEmpty) {
+        return [pscustomobject]@{ RelPath = $rel; Status = 'SKIPPED'; FileHash = ''; ManagedHash = '' }
+    }
+    if ($exists) {
+        $oldText = Read-Text -Path $abs
+        if (-not [string]::IsNullOrWhiteSpace($oldText)) {
+            try {
+                $doc = ConvertFrom-CodelkJson -Text $oldText
+            } catch {
+                Stop-Apply ('{0} 無法解析為 JSON，拒絕覆寫：{1}' -f $rel, $_.Exception.Message)
+            }
+        }
+    }
+    $origDoc = $doc
+    if ($null -eq $doc) { $doc = New-Object System.Collections.Specialized.OrderedDictionary ([System.StringComparer]::Ordinal) }
+
+    $oldManaged = ''
+    if ($exists -and $null -ne $origDoc) {
+        $oldManaged = Get-ClaudeModelManagedHash -Doc $origDoc
+    }
+    if ($null -ne $Entries -and @($Entries).Count -gt 0) {
+        $opts = New-Object System.Collections.ArrayList
+        foreach ($e in @($Entries)) {
+            $o = [ordered]@{ model = [string](Get-Prop -Object $e -Name 'Id') }
+            $label = [string](Get-Prop -Object $e -Name 'Label')
+            if (-not [string]::IsNullOrWhiteSpace($label)) { $o['label'] = $label }
+            [void]$opts.Add([pscustomobject]$o)
+        }
+        $mp = [pscustomobject][ordered]@{
+            replaceBuiltInOptions = [bool]$ReplaceBuiltInOptions
+            options               = [object[]]$opts.ToArray()
+        }
+        Set-Prop -Object $doc -Name 'modelPicker' -Value $mp
+    } elseif ($doc -is [System.Collections.IDictionary] -and $doc.Contains('modelPicker')) {
+        # 先前由本渲染器寫入、現在清單為空：移除受控欄位
+        $doc.Remove('modelPicker')
+    }
+    $newManaged = Get-ClaudeModelManagedHash -Doc $doc
+    if ($exists -and $oldManaged -eq $newManaged) {
+        $fileHash = Get-FileSha256 -Path $abs
+        return [pscustomobject]@{ RelPath = $rel; Status = 'UNCHANGED'; FileHash = ('sha256:' + $fileHash); ManagedHash = $newManaged; FileExisted = $true }
+    }
+    $newText = ConvertTo-JsonText -Value $doc
+    Write-TextAtomic -Path $abs -Content $newText
+    $status = 'CREATED'
+    if ($exists) { $status = 'UPDATED' }
+    return [pscustomobject]@{ RelPath = $rel; Status = $status; FileHash = ('sha256:' + (Get-Sha256Hex -Text $newText)); ManagedHash = $newManaged; FileExisted = $exists }
+}
+
+function Get-CodexBuiltinCatalogPool {
+    # 呼叫 `codex debug models` 取得內建 model catalog（用於過濾後的 models.codelk.json 模板）。
+    # 與 Codelk-VS 相同的解析方式：優先 .exe／.cmd 實體，.ps1 墊片改以 PowerShell 啟動；
+    # 以 CODEX_HOME 指向暫存目錄避免污染專案 .codex。查詢失敗回傳空 pool（不中止）。
+    $pool = [ordered]@{}
+    $codexApp = @(Get-Command -Name @('codex.exe', 'codex.cmd') -CommandType Application -ErrorAction SilentlyContinue) | Select-Object -First 1
+    $codexShim = $null
+    if ($null -eq $codexApp) {
+        $codexShim = Get-Command -Name 'codex.ps1' -ErrorAction SilentlyContinue | Where-Object { $_.CommandType -eq 'ExternalScript' } | Select-Object -First 1
+        if ($null -eq $codexShim) { return $pool }
+    }
+    $tmp = [System.IO.Path]::Combine([System.IO.Path]::GetTempPath(), ('codelk-catalog-' + [System.Guid]::NewGuid().ToString('N')))
+    [void][System.IO.Directory]::CreateDirectory($tmp)
+    $outFile = [System.IO.Path]::Combine($tmp, 'catalog.json')
+    $errFile = [System.IO.Path]::Combine($tmp, 'stderr.txt')
+    $oldHome = [System.Environment]::GetEnvironmentVariable('CODEX_HOME')
+    $oldEap = $ErrorActionPreference
+    try {
+        [System.Environment]::SetEnvironmentVariable('CODEX_HOME', $tmp, 'Process')
+        $ErrorActionPreference = 'Continue'
+        $exitCode = 1
+        if ($null -ne $codexApp) {
+            $p = Start-Process -FilePath $codexApp.Source -ArgumentList @('debug', 'models') -NoNewWindow -PassThru -Wait -RedirectStandardOutput $outFile -RedirectStandardError $errFile
+            $exitCode = $p.ExitCode
+        } else {
+            $psExe = ''
+            try { $psExe = (Get-Process -Id $PID).Path } catch { $psExe = '' }
+            if ([string]::IsNullOrEmpty($psExe)) {
+                $psCmd = @(Get-Command -Name @('pwsh.exe', 'powershell.exe') -CommandType Application -ErrorAction SilentlyContinue) | Select-Object -First 1
+                if ($null -ne $psCmd) { $psExe = [string]$psCmd.Source }
+            }
+            if ([string]::IsNullOrEmpty($psExe)) { return $pool }
+            $p = Start-Process -FilePath $psExe -ArgumentList @('-NoProfile', '-File', [string]$codexShim.Source, 'debug', 'models') -NoNewWindow -PassThru -Wait -RedirectStandardOutput $outFile -RedirectStandardError $errFile
+            $exitCode = $p.ExitCode
+        }
+        if ($exitCode -eq 0 -and [System.IO.File]::Exists($outFile)) {
+            $out = [System.IO.File]::ReadAllText($outFile, $script:Utf8NoBom)
+            if (-not [string]::IsNullOrWhiteSpace($out)) {
+                try {
+                    $j = $out | ConvertFrom-Json
+                    $models = Get-Prop -Object $j -Name 'models'
+                    if ($null -ne $models) {
+                        foreach ($m in @($models)) {
+                            $slug = [string](Get-Prop -Object $m -Name 'slug')
+                            if ($slug.Length -gt 0) { $pool[$slug] = $m }
+                        }
+                    }
+                } catch { }
+            }
+        }
+    } finally {
+        $ErrorActionPreference = $oldEap
+        if ($null -eq $oldHome) { [System.Environment]::SetEnvironmentVariable('CODEX_HOME', $null, 'Process') }
+        else { [System.Environment]::SetEnvironmentVariable('CODEX_HOME', $oldHome, 'Process') }
+        try { [System.IO.Directory]::Delete($tmp, $true) } catch { }
+    }
+    return $pool
+}
+
+function ConvertTo-CodexCatalogEntry {
+    # 由 catalog pool 產生單一模型的 catalog 條目：優先用完全相同 slug 的項目；
+    # 否則以同前綴（前 4 碼）或第一個模型為模板，產生一個複製後覆寫 slug／display_name 的項目。
+    # 若 pool 為空，回傳最小合法項目（slug／display_name）。
+    param([object]$Pool, [string]$Id, [string]$Label)
+    $pool = $Pool
+    $tpl = $null
+    if ($null -ne $pool -and $pool.Contains($Id)) {
+        $tpl = $pool[$Id]
+    } else {
+        $found = $false
+        if ($null -ne $pool -and $Id.Length -ge 4) {
+            $prefix = $Id.Substring(0, 4).ToLowerInvariant()
+            foreach ($k in $pool.Keys) {
+                if (([string]$k).ToLowerInvariant().StartsWith($prefix)) { $tpl = $pool[$k]; $found = $true; break }
+            }
+        }
+        if (-not $found -and $null -ne $pool -and $pool.Count -gt 0) {
+            $firstKey = @($pool.Keys)[0]
+            $tpl = $pool[$firstKey]
+        }
+    }
+    if ($null -eq $tpl) {
+        $display = $Id
+        if (-not [string]::IsNullOrWhiteSpace($Label)) { $display = $Label }
+        return [pscustomobject][ordered]@{ slug = $Id; display_name = $display }
+    }
+    # 深拷貝：把 PSCustomObject 轉為 OrderedDictionary 再轉回，避免跨 PowerShell 版本序列化差異
+    $json = $tpl | ConvertTo-Json -Depth 30
+    $copy = ConvertFrom-CodelkJson -Text $json
+    if (-not ($copy -is [System.Collections.IDictionary])) { $copy = $null }
+    if ($null -eq $copy) {
+        $display = $Id
+        if (-not [string]::IsNullOrWhiteSpace($Label)) { $display = $Label }
+        return [pscustomobject][ordered]@{ slug = $Id; display_name = $display }
+    }
+    $copy['slug'] = $Id
+    if (-not [string]::IsNullOrWhiteSpace($Label)) { $copy['display_name'] = $Label }
+    else { $copy['display_name'] = $Id }
+    return $copy
+}
+
+function Render-CodexModelCatalog {
+    # 產生 .codex/models.codelk.json（過濾後的 Codex catalog）並在 .codex/config.toml 寫入
+    # model_catalog_json = "models.codelk.json"（若非空清單）。回傳 RelPath／Status／FileHash／ManagedHash。
+    param([object[]]$Entries)
+    $rel = '.codex/models.codelk.json'
+    $abs = [System.IO.Path]::Combine($script:Root, ($rel -replace '/', [System.IO.Path]::DirectorySeparatorChar))
+    $pool = [ordered]@{}
+    if ($null -ne $Entries -and @($Entries).Count -gt 0) {
+        $pool = Get-CodexBuiltinCatalogPool
+    }
+    $models = New-Object System.Collections.ArrayList
+    if ($null -ne $Entries) {
+        foreach ($e in @($Entries)) {
+            $id = [string](Get-Prop -Object $e -Name 'Id')
+            if ($id.Length -eq 0) { continue }
+            $label = [string](Get-Prop -Object $e -Name 'Label')
+            [void]$models.Add((ConvertTo-CodexCatalogEntry -Pool $pool -Id $id -Label $label))
+        }
+    }
+    if ($models.Count -eq 0) {
+        # 清單為空：移除先前撰寫的 catalog 檔（若有）
+        if ([System.IO.File]::Exists($abs)) {
+            try { [System.IO.File]::Delete($abs) } catch { }
+            return [pscustomobject]@{ RelPath = $rel; Status = 'UPDATED'; FileHash = ''; ManagedHash = '' }
+        }
+        return [pscustomobject]@{ RelPath = $rel; Status = 'UNCHANGED'; FileHash = ''; ManagedHash = '' }
+    }
+    $catalogObj = [pscustomobject][ordered]@{ models = [object[]]$models.ToArray() }
+    # 用 canonical JSON（鍵排序、跨 PS 版本一致）序列化
+    $newText = (ConvertTo-CanonicalJson -Value $catalogObj) + "`n"
+    $newHash = 'sha256:' + (Get-Sha256Hex -Text $newText)
+    $exists = [System.IO.File]::Exists($abs)
+    if ($exists) {
+        $oldHash = 'sha256:' + (Get-FileSha256 -Path $abs)
+        if ($oldHash -eq $newHash) {
+            return [pscustomobject]@{ RelPath = $rel; Status = 'UNCHANGED'; FileHash = $newHash; ManagedHash = $newHash }
+        }
+    }
+    Write-TextAtomic -Path $abs -Content $newText
+    $status = 'CREATED'
+    if ($exists) { $status = 'UPDATED' }
+    return [pscustomobject]@{ RelPath = $rel; Status = $status; FileHash = $newHash; ManagedHash = $newHash }
 }
 
 function Render-SkillStubs {
@@ -859,9 +1135,43 @@ try {
         $secrets = Read-SecretsEnv -Quiet
         $gateway = Get-CodexGatewayConfig -Secrets $secrets
 
+        # 模型選單（/model）：models.override.json > models-cache.json（auto=true 時依家族過濾） > 預設模型
+        $modelOverride = Get-CodelkModelOverride
+        if ($modelOverride.Exists -and -not $modelOverride.Valid) {
+            Add-Warn ('.codelk/settings/models.override.json 無法解析（{0}）；已忽略，改用 models-cache.json／預設模型。' -f $modelOverride.Error)
+            $invalidHash = $modelOverride.InputHash
+            $modelOverride = [pscustomobject]@{
+                Exists                = $false
+                Valid                 = $false
+                Error                 = $modelOverride.Error
+                InputHash             = $invalidHash
+                Auto                  = $true
+                ReplaceBuiltInOptions = $true
+                Models                = [pscustomobject]@{ claude = ''; codex = ''; gemini = '' }
+                Lists                 = [pscustomobject]@{ claude = @(); codex = @(); gemini = @() }
+            }
+        }
+        $modelCache = Get-CodelkModelCache
+        $modelEntries = @{}
+        $modelSources = @{}
+        foreach ($toolKey in @('claude', 'codex', 'gemini')) {
+            $defModel = Get-CodelkDefaultModel -Tool $toolKey -Secrets $secrets
+            $resolved = Resolve-CodelkModelEntries -Tool $toolKey -Override $modelOverride -Cache $modelCache -DefaultModel $defModel
+            $modelEntries[$toolKey] = @($resolved.Entries)
+            $modelSources[$toolKey] = [string]$resolved.Source
+        }
+
         $claudeResult = Render-JsonToolSettings -RelPath $claudeRel -Tool 'claude' -Servers $mcp.Servers
-        $geminiResult = Render-JsonToolSettings -RelPath $geminiRel -Tool 'gemini' -Servers $mcp.Servers
-        $codexResult = Render-CodexConfig -RelPath $codexRel -Servers $mcp.Servers -Gateway $gateway
+        $geminiResult = Render-JsonToolSettings -RelPath $geminiRel -Tool 'gemini' -Servers $mcp.Servers -ModelEntries $modelEntries['gemini'] -PruneModels $true
+
+        $claudeModelResult = Render-ClaudeModelSettings -Entries $modelEntries['claude'] -ReplaceBuiltInOptions ([bool]$modelOverride.ReplaceBuiltInOptions)
+        $codexCatalogResult = Render-CodexModelCatalog -Entries $modelEntries['codex']
+        $codexCatalogFile = ''
+        $codexCatalogPath = [System.IO.Path]::Combine([System.IO.Path]::Combine($script:Root, '.codex'), 'models.codelk.json')
+        if ($codexCatalogResult.Status -ne 'SKIPPED' -and [System.IO.File]::Exists($codexCatalogPath)) {
+            $codexCatalogFile = 'models.codelk.json'
+        }
+        $codexResult = Render-CodexConfig -RelPath $codexRel -Servers $mcp.Servers -Gateway $gateway -CatalogFile $codexCatalogFile
 
         $oldRenderForStubs = Get-Prop -Object $state -Name 'render'
         $oldStubMap = $null
@@ -873,6 +1183,14 @@ try {
         foreach ($res in @($claudeResult, $geminiResult, $codexResult)) {
             $outputs[$res.RelPath] = $res.FileHash
             $managed[$res.RelPath] = $res.ManagedHash
+        }
+        if ($null -ne $claudeModelResult -and $claudeModelResult.Status -ne 'SKIPPED') {
+            $outputs[$claudeModelResult.RelPath] = $claudeModelResult.FileHash
+            $managed[$claudeModelResult.RelPath] = $claudeModelResult.ManagedHash
+        }
+        if ($null -ne $codexCatalogResult -and $codexCatalogResult.Status -ne 'SKIPPED' -and -not [string]::IsNullOrEmpty($codexCatalogResult.FileHash)) {
+            $outputs[$codexCatalogResult.RelPath] = $codexCatalogResult.FileHash
+            $managed[$codexCatalogResult.RelPath] = $codexCatalogResult.ManagedHash
         }
 
         $inputHash = 'sha256:' + (Get-Sha256Hex -Text ('absent'))
@@ -890,6 +1208,10 @@ try {
         $skillsInputHash = Get-CodelkSkillsInputHash
         $inputs['.codelk/skills'] = $skillsInputHash
         $inputHash = 'sha256:' + (Get-Sha256Hex -Text ($inputHash + "`n" + $skillsInputHash))
+        $modelsInputHash = Get-CodelkModelsInputHash -Override $modelOverride -Cache $modelCache
+        $inputs['.codelk/settings/models.override.json'] = $modelOverride.InputHash
+        $inputs['.codelk/local/models-cache.json'] = $modelCache.InputHash
+        $inputHash = 'sha256:' + (Get-Sha256Hex -Text ($inputHash + "`n" + $modelsInputHash))
 
         $newRender = [pscustomobject][ordered]@{
             rendererVersion = $script:RendererVersion
@@ -917,6 +1239,15 @@ try {
             Write-Output ('MCP {0,-22} : {1}' -f $res.RelPath, $res.Status)
         }
         Write-Output ('SKILL stubs : {0} ({1} skill(s), {2} stub(s))' -f $stubResult.Status, $stubResult.Skills, @(Get-MapEntries -Object $stubResult.Stubs).Count)
+        $modelSummary = @(
+            ('claude={0}/{1}' -f @($modelEntries['claude']).Count, $modelSources['claude']),
+            ('codex={0}/{1}' -f @($modelEntries['codex']).Count, $modelSources['codex']),
+            ('gemini={0}/{1}' -f @($modelEntries['gemini']).Count, $modelSources['gemini'])
+        ) -join ', '
+        $modelChanged = ($claudeModelResult.Status -ne 'UNCHANGED') -or ($geminiResult.Status -ne 'UNCHANGED') -or (($codexCatalogResult.Status -ne 'UNCHANGED') -and ($codexCatalogResult.Status -ne 'SKIPPED'))
+        $modelStatus = 'UNCHANGED'
+        if ($modelChanged) { $modelStatus = 'UPDATED' }
+        Write-Output ('MODELS      : {0} ({1})' -f $modelStatus, $modelSummary)
         $stateStatus = 'UNCHANGED'
         if ($stateChanged -or $renderChanged) { $stateStatus = 'UPDATED' }
         Write-Output ('rulesIndex  : {0} ({1})' -f $stateStatus, $finalIndex.fingerprint)

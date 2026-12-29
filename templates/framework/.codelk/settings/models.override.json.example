@@ -1,7 +1,14 @@
 {
+  "auto": true,
+  "replaceBuiltInOptions": true,
   "models": {
     "claude": "claude-opus-5-6",
     "codex": "gpt-6.2-sol",
     "gemini": "gemini-4-neon"
+  },
+  "lists": {
+    "claude": [],
+    "codex": [],
+    "gemini": []
   }
 }

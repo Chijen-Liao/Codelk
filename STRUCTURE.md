@@ -98,7 +98,7 @@ Codelk/
 │   │   └── mcp.json                     #   MCP 定義（最小合法 JSON {}）
 │   ├── bin/                             # 【框架所有】框架腳本（framework profile 直接 owns 實體）
 │   │   ├── codelk-common.ps1            #   共用函式庫（鎖、狀態、Hash、原子寫入、會話）
-│   │   ├── apply-settings.ps1           #   渲染 MCP 設定、AGENTS.md 受控區塊與技能 stub（含鎖與會話檢查）
+│   │   ├── apply-settings.ps1           #   渲染 MCP 設定、AGENTS.md 受控區塊、技能 stub 與 /model 選單（含鎖與會話檢查）
 │   │   ├── sync-models.ps1              #   更新 .codelk/local/models-cache.json（不寫其他檔）
 │   │   └── new-launcher-shortcuts.ps1   #   生成五支啟動器捷徑（start-*.lnk；本機產物、不入庫）
 │   └── local/                           # 【.gitignore / 本機私密】
