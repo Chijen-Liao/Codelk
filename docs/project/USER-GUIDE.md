@@ -137,6 +137,8 @@ pwsh -NoProfile -File <framework>\scripts\sync-shared.ps1 -ProjectDir <本專案
 | `渲染產物已變更（...），但尚有活躍會話` | 先結束既有工具會話再啟動，或手動跑 `apply-settings.ps1` |
 | `渲染重建後驗校仍失敗` | 手動跑 `apply-settings.ps1` 看錯誤；多半是 `mcp.json` 或工具設定 JSON 有誤 |
 | `skill stub changed`／`skill stub missing` | `.claude/skills`、`.codex/skills`、`.gemini/skills` 的指標 stub 被改或刪；重跑 `apply-settings.ps1`（或直接啟動器）重建，不要手改 stub |
+| Codex CLI 報 `host executable was not found`（`codex-code-mode-host.exe`）／`codex-windows-sandbox-setup.exe ... program not found` | `codex.exe` 缺少同包附屬執行檔（常見於只複製單一 `codex.exe`）；改用 npm `@openai/codex` 完整目錄，或把同包 `codex-code-mode-host.exe`、`codex-windows-sandbox-setup.exe` 複製到 `codex.exe` 旁 |
+| Codex CLI 報 `CreateProcessWithLogonW failed: 1385` | 全域 `[windows] sandbox = "elevated"` 被 Windows 帳號政策擋下；在 `.codex/config.toml` 或 `-c` 改 `windows.sandbox="unelevated"` |
 | `找不到 CLI 指令：<tool>` | 把對應 CLI 加入 PATH |
 | `Win32 錯誤 193（%1 不是有效的 Win32 應用程式）` | 啟動器以 `.exe`／`.cmd` 優先解析 CLI；若仍出現，確認 PATH 中的工具墊片（npm 的 `.cmd` 或 `.exe`）存在且可執行 |
 | `Not inside a trusted directory and --skip-git-repo-check was not specified.`（Codex CLI） | 專案尚未 `git init`；Codex CLI 只把 Git 倉庫視為受信任目錄，`config.toml` 的 `[projects."<根>"]` 無法取代。在專案根目錄 `git init`，或改用 `start-codex.ps1 exec "..."`（會自動補 `--skip-git-repo-check`） |

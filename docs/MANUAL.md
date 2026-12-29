@@ -717,6 +717,8 @@ pwsh -NoProfile -File <framework>\scripts\optional\install-global.ps1 -Uninstall
 | `專案仍有活躍會話：<tool> (pid N)；請先結束後再執行。` | 某個工具仍在執行（`render-state.json` 的 `activeSessions` 有存活 PID） | 關閉該工具；若行程已不存在，重跑任何腳本會自動清除陳舊會話 |
 | `skill stub changed: <rel>`／`skill stub missing: <rel>`／`render input changed (mcp.json / secrets.env / skills)` | `.claude/skills`、`.codex/skills`、`.gemini/skills` 的指標 stub 被改／刪，或 `.codelk/skills` 變動 | 重跑 `apply-settings.ps1`（或直接啟動器，會自動重建）；不要在工具目錄手改 stub |
 | `WARNING: <rel> 已存在且非 Codelk 產生（無 <!-- CODELK:SKILL-STUB:auto --> 標記），已保留、不覆寫。` | 工具目錄已有同名但非 Codelk 產生的 `SKILL.md` | 該檔被保留；若希望由 Codelk 接管，先自行移除或改名該檔後重跑 `apply-settings.ps1` |
+| Codex CLI 工具呼叫失敗：`host executable was not found`（`codex-code-mode-host.exe`）或 `codex-windows-sandbox-setup.exe` `program not found` | 只複製了 `codex.exe` 而缺少同包附屬執行檔（npm `@openai/codex` 的 `vendor/x86_64-pc-windows-msvc/bin/` 與 `codex-resources/`） | 把 `codex-code-mode-host.exe`、`codex-windows-sandbox-setup.exe`（及 `codex-command-runner.exe`、`rg.exe`）複製到 `codex.exe` 所在目錄，或改建 `codex.cmd` 指向 npm vendor 的完整目錄 |
+| Codex CLI 工具呼叫失敗：`CreateProcessWithLogonW failed: 1385`（Windows 沙箱帳號被政策禁止登入） | 全域設定 `[windows] sandbox = "elevated"` 在受管理的 Windows 上被「Deny log on locally」擋下 | 在 `.codex/config.toml` 設 `[windows] sandbox = "unelevated"`（或 `codex exec -c 'windows.sandbox="unelevated"'`）；不需關閉沙箱 |
 | `渲染產物已變更（...），但尚有活躍會話` | 改了規則或 `mcp.json`，但舊會話還在 | 先結束既有會話，再啟動；或關閉後手動跑 `apply-settings.ps1` |
 | `渲染重建後驗校仍失敗：...` | 自動重建後 `render-state.json` 仍不符（例如檔案被鎖、`mcp.json` 無效） | 手動跑 `apply-settings.ps1` 看錯誤訊息，修正後重試 |
 | `找不到 CLI 指令：<tool>` | CLI 不在 PATH | 安裝並確認 `claude`／`codex`／`gemini`／`code` 可在終端直接執行 |
