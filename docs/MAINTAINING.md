@@ -133,7 +133,7 @@ git push origin vX.Y.Z      # 若建立了 tag
 下游更新流程（母版改了之後，既有專案怎麼拿到）：
 
 1. 使用者 `git pull` 母版（或重新下載）。
-2. 重新派生 `framework`（與 `shared`）；若要長期保留成獨立倉庫，用 `-OutDir` 放到母版之外（`dist/` 不進版控）。
+2. 重新派生 `framework`（與 `shared`）；framework 若要長期保留成獨立倉庫，用 `-OutDir` 放到母版之外（`dist/` 不進版控）。`shared` 只是派發產物，放到固定目錄重新派生覆蓋即可、不需版控。
 3. 由 framework 倉庫執行 `sync-framework.ps1` 與 `sync-shared.ps1` 推送到各專案。
 
 **重要限制**：`templates/framework/**` 的改動**只影響之後新播種的專案**；既有專案不會經同步器收到範本變更。既有專案只會收到：
@@ -142,6 +142,23 @@ git push origin vX.Y.Z      # 若建立了 tag
 - `sync-shared.ps1` 推送的 `.codelk/rules/**`、`.codelk/roles/**`、`.codelk/skills/**`、`.codelk/settings/mcp.json`
 
 要讓既有專案也收到某個範本檔的變更，得另外改同步器受管範圍或請專案自行處理——目前沒有自動機制。
+
+### 回灌 shared 資產到母版（專案 → 母版，手動移植）
+
+shared 只有模式 A：**母版 `.codelk/` 是唯一真實來源**，shared 目錄只是每次重新派生的派發產物（不 `git init`、不長期手改）。專案若在 `.codelk/skills/<name>/` 或 `.codelk/rules/` 寫出可跨專案共享的技能或規則，由母版維護者**手動移植**回去：
+
+1. **在來源專案驗證**：該技能／規則已在專案內跑過 `apply-settings.ps1`（三工具 stub 正常列出並可觸發），內容屬於「跨專案通用」而非領域或專案專屬。
+2. **只複製受管內容到母版**：`.codelk/skills/<name>/`（整個目錄，含附帶檔案）、`.codelk/rules/*.md`、`.codelk/roles/**`（若有）、`.codelk/settings/mcp.json`（合併，不要覆蓋母版既有 server）。**不要**帶入專案的 `AGENTS.md`、`role.json`、`VERSION`、`CHANGELOG.md`、`.claude/.codex/.gemini`。
+3. **母版驗證**：「自我驗證」步驟（派生三個 profile → 播種暫存專案 → 對暫存專案跑一次 `sync-shared.ps1 -SharedDir dist/shared` → 確認 `Render : OK`、`SKILL stubs` 行、`Test-RenderFresh` 為 `Fresh=True`）。
+4. **commit 母版**：訊息可註明來源專案與 shared 倉庫的 commit；`CHANGELOG.md` 於 `[Unreleased]` 記一筆。
+5. **散佈**：重新派生 shared（`export-role.ps1 -Role shared`）→ 由 framework 端對每個專案跑 `sync-shared.ps1`；其他專案即取得新能力。
+
+注意事項：
+
+- **同名衝突**：若專案自行建了與母版同名的技能／規則且內容不同，下次 `sync-shared` 會報 `Untracked Collision` 並中止（磁碟不動）；需在專案端合併或 `-Force <relPath>` 採用母版版。回灌時盡量沿用專案內的目錄名與路徑。
+- **不要回灌領域專屬內容**：單一 shared 會把母版 `.codelk/` 的所有受管內容推給每個專案；保持 `.codelk/` 只有通用的規則與技能。
+- **模板與母版 `.codelk/` 是兩條路**：`seed-project` 的預設技能／規則來自 `templates/framework/.codelk/`（例如 `example-skill`），回灌到母版 `.codelk/` 只影響「再派生 shared」，不會讓新播種專案自帶該技能；若希望新專案也有，得另外更新模板（目前沒有自動機制）。
+- 沒有自動回灌腳本；移植是一次性的檔案複製＋ commit，`git diff` 即可審核。
 
 ## 常見疏失
 

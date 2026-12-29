@@ -69,13 +69,13 @@ Audit     : PASS
 
 ## 步驟 3（可選，但建議）：派生 shared
 
-shared 是一份**共用資產庫**（v9 的 `Codelk-Ecosystem`）：集中放跨專案共用的規則、角色、技能與 MCP 定義。它不是可執行的業務專案（沒有啟動器、三工具運行殼與 `.codelk/local/`），只作為 `sync-shared.ps1` 的上游。
+shared 是母版的**共用資產派發產物**（對應 v9 的 Codelk-Ecosystem）：把跨專案共用的規則、角色、技能與 MCP 定義集中由母版維護，再派生成的 shared 供 `sync-shared.ps1` 當上游。它不是可執行的業務專案（沒有啟動器、三工具運行殼與 `.codelk/local/`），也**不需要獨立版控**——內容只在母版改，改完重新派生覆蓋即可。
 
 ```powershell
 pwsh -NoProfile -File scripts/export-role.ps1 -Role shared
 ```
 
-**專案如何「使用」shared（複製，不是連線）**：`sync-shared.ps1` 把 shared 的受管資產（`.codelk/rules/**`、`.codelk/roles/**`、`.codelk/skills/**`、`.codelk/settings/mcp.json`）**複製**到專案自己的 `.codelk/`，並把來源名稱／版本／Hash 寫入專案的 `.codelk/manifest.json` 的 `shared` 區塊。同步完成後專案自給自足，shared 倉庫移走或離線都不影響專案啟動。
+**專案如何「使用」shared（複製，不是連線）**：`sync-shared.ps1` 把 shared 的受管資產（`.codelk/rules/**`、`.codelk/roles/**`、`.codelk/skills/**`、`.codelk/settings/mcp.json`）**複製**到專案自己的 `.codelk/`，並把來源名稱／版本／Hash 寫入專案的 `.codelk/manifest.json` 的 `shared` 區塊。同步完成後專案自給自足，shared 目錄移走或離線都不影響專案啟動。
 
 不派生 shared 也能起步：播種出的專案會自帶三份共用規則與空的 `mcp.json`；之後要接上 shared 見步驟 7「接 shared／接收 shared 更新」。
 
@@ -172,17 +172,18 @@ pwsh -NoProfile -File start-vs-code.ps1
   `/.codex/`、`/.gemini/`，並忽略本機產物 `*.lnk`。`git init` 之後 Codex CLI 才會把專案根視為受信任目錄；未 `git init` 時 `start-codex.ps1 exec ...` 會自動補 `--skip-git-repo-check`，但 VS Code 整合終端直接打 `codex` 仍建議先 `git init`（或在該終端用 `codex --skip-git-repo-check`）。
 - 若要把 framework 長期保留成獨立倉庫，重新派生時請用
   `pwsh -NoProfile -File scripts/export-role.ps1 -Role framework -OutDir E:\Codelk-VS`，
-  把輸出放到母版之外；預設的 `dist/` 被 `.gitignore` 忽略，且 `-Force` 會清空重建。
+  把輸出放到母版之外；預設的 `dist/` 被 `.gitignore` 忽略，且 `-Force` 會清空重建。（shared 不需長期保留：它只是派發用產物，放到固定目錄重新派生覆蓋即可。）
 - 日常操作看專案內的 `docs/USER-GUIDE.md`（規則／MCP 變更要跑 `apply-settings.ps1`；
   模型清單用 `.codelk/bin/sync-models.ps1`）。
-- **接 shared／接收 shared 更新**（由 framework 倉庫執行；`<shared>` 是派生出的 shared 路徑，例如 `E:\Codelk-Shared` 或 `dist\shared`）：
+- **接 shared／接收 shared 更新**（由 framework 倉庫執行；`<shared>` 是母版最新派生的 shared 路徑，例如 `E:\Codelk-Shared` 或 `dist\shared`；它只是派發產物、不需版控，每次改母版後重新派生覆蓋即可）：
 
   ```powershell
   pwsh -NoProfile -File scripts/sync-shared.ps1 -ProjectDir E:\MyProject -SharedDir <shared>
   ```
 
   - **第一次同步＝接上 shared**：把 shared 的共用規則／角色／技能／`mcp.json` 複製進專案的 `.codelk/`，並在 `.codelk/manifest.json` 的 `shared` 區塊記下 `name`、`source`、`version`、`hashes`（這是目前唯一的「訂閱紀錄」）。內容與專案既有檔相同時 `Written : 0`，仍會顯示 `SYNCED` 並填上 manifest。
-  - **之後 shared 更新**：在母版改 `.codelk/rules/**` 等 shared 來源 → 重新派生 shared（`pwsh -NoProfile -File scripts/export-role.ps1 -Role shared`）→ 對每個已接上 shared 的專案再跑一次同一條 `sync-shared.ps1`。有變更會 `SYNCED` 並自動重建 `AGENTS.md` 與三工具設定（`Render : OK`）；沒變會 `UP-TO-DATE`。多個專案各自跑一次即可。
+  - **之後 shared 更新**：在**母版**改 `.codelk/rules/**` 等並 commit → 重新派生 shared（`pwsh -NoProfile -File scripts/export-role.ps1 -Role shared`；固定路徑可加 `-OutDir E:\Codelk-Shared -Force`）→ 對每個已接上 shared 的專案再跑一次同一條 `sync-shared.ps1`。有變更會 `SYNCED` 並自動重建 `AGENTS.md` 與三工具設定（`Render : OK`）；沒變會 `UP-TO-DATE`。多個專案各自跑一次即可。**不要**把 shared 目錄 `git init` 後手改，否則母版與 shared 會兩邊漂移。
+  - **專案技能／規則回灌母版（手動）**：專案在 `.codelk/skills/<name>/` 或 `.codelk/rules/` 寫出可跨專案共享的內容後，由母版維護者手動移植回母版 `.codelk/`、驗證、commit，再重新派生 shared 供其他專案 `sync-shared`。沒有自動回灌腳本；步驟見 `docs/MAINTAINING.md`「回灌 shared 資產到母版」。若專案先建了與母版同名但內容不同的檔，下一次 `sync-shared` 會報 `Untracked Collision`（需自行合併或 `-Force <relPath>`）。
   - **專案自有檔不受影響**：`.codelk/rules/domain-rules.md`、`.codelk/rules/project-rules.md` 等不在 shared 受管清單，不會被覆蓋或刪除；專案手改過 shared 受管檔則會以 `CONFLICT ... [Local Modified]` 中止（磁碟不動），確認要採用 shared 版時加 `-Force <relPath>`。
   - `seed-project` 已把模板建立的共享檔（`mcp.json`、`file-naming.md`、`git-tag-policy.md`、`powershell-standards.md`）記入 `manifest.shared.hashes`，首次同步不會誤報 `Untracked Collision`。
 - 母版更新後：重新派生 framework，再在 framework 倉庫執行

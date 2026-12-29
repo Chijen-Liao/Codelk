@@ -1,7 +1,7 @@
 # STRUCTURE.md — 專案檔案結構
 
 > 建立日期：2026-12-24
-> 定位：**母版（template）** — 一棵目錄樹同時涵蓋三庫（profile：`framework`／`shared`／`project`）所需的全部檔案位置；Git 分開版控，由 `scripts/export-role.ps1` 依 [role.json](role.json) 派生各庫。
+> 定位：**母版（template）** — 一棵目錄樹同時涵蓋三庫（profile：`framework`／`shared`／`project`）所需的全部檔案位置；母版與派生的業務專案以 Git 分開版控，由 `scripts/export-role.ps1` 依 [role.json](role.json) 派生各庫（其中 `shared` 是派發產物、不獨立版控）。
 > 本文件＝**目錄地圖**。設計取捨見 [ARCHITECTURE.md](ARCHITECTURE.md)；派生契約見 [docs/DERIVATION.md](docs/DERIVATION.md)；變更歷史見 [CHANGELOG.md](CHANGELOG.md)。
 > 佈局原則：根目錄採常規專案佈局；`.codelk/` 沿用 Claude Code `.claude/` 目錄慣例。**同名目錄：根目錄＝專案／業務的；`.codelk/`＝給代理（治理／消費）的**。
 

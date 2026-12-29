@@ -2,7 +2,7 @@
 
 本倉庫為 **Codelk 體系母版（Template）**，可派生為 `framework` / `shared` / `project` 三個獨立倉庫。
 
-> 本目錄只有一份目錄樹，但同時涵蓋 Codelk-VS（framework）、Codelk-Ecosystem（shared）、Codelk-Project（project）所需的全部檔案位置；**Git 分開版控**，由 `scripts/export-role.ps1` 依 [role.json](role.json) 的 profile 派生各庫。
+> 本目錄只有一份目錄樹，但同時涵蓋 Codelk-VS（framework）、Codelk-Ecosystem（shared）、Codelk-Project（project）所需的全部檔案位置；母版與派生的業務專案以 **Git 分開版控**，由 `scripts/export-role.ps1` 依 [role.json](role.json) 的 profile 派生；其中 shared 只是派發產物（不需版控）。
 
 ## 你是誰？
 
@@ -54,14 +54,14 @@ pwsh -NoProfile -File start-claude.ps1
 | profile | 對應 v9 倉庫 | 用途 |
 |---|---|---|
 | `framework` | Codelk-VS | 純基礎設施：初始化與雙通道同步器（僅機制，不含治理內容；`.codelk/rules/**` 與 `AGENTS.md` 為公用規則入口） |
-| `shared` | Codelk-Ecosystem | 共用資產：跨專案共享的規則、角色規範、技能與 MCP 定義 |
+| `shared` | Codelk-Ecosystem | 共用資產：跨專案共享的規則、角色規範、技能與 MCP 定義（母版派發產物，不獨立版控） |
 | `project` | Codelk-Project | 完整業務專案：原始碼、啟動器、SSOT 與三工具運行殼 |
 
 > 開新業務專案請用 framework 的 `seed-project.ps1`，**不要**用 `export-role.ps1 -Role project`：
 > 直接派生出的 project 沒有 `manifest.json` 與 `.codelk/local/`，不能同步也不能直接啟動。
 > 該 profile 僅供母版維護者驗證／測試；兩者對照見 [docs/GETTING-STARTED.md](docs/GETTING-STARTED.md) 末節。
 
-**shared 生態怎麼用**：shared 是共用資產庫（非可執行的業務專案，沒有啟動器／運行殼／`manifest.json`）。專案不是「連線」到 shared，而是由 framework 端執行 `sync-shared.ps1 -ProjectDir <專案> -SharedDir <shared>` 把受管資產（`.codelk/rules/**`、`.codelk/roles/**`、`.codelk/skills/**`、`.codelk/settings/mcp.json`）**複製**進專案 `.codelk/`，並在專案 `.codelk/manifest.json` 的 `shared` 區塊記下來源／版本／Hash（第一次同步＝接上；之後 shared 更新再跑同一條命令即可）。詳細生命週期見 [docs/MANUAL.md](docs/MANUAL.md) 第 8 節與 [docs/GETTING-STARTED.md](docs/GETTING-STARTED.md) 步驟 3、7。
+**shared 生態怎麼用**：shared 不是獨立版控的倉庫，而是母版 `.codelk/` 共用資產（規則、角色、技能、`mcp.json`）的**派發產物**——每次改母版後 `export-role.ps1 -Role shared` 重新派生（輸出到 `dist/shared` 或固定目錄覆蓋即可，不需 `git init`）。專案不是「連線」到 shared，而是由 framework 端執行 `sync-shared.ps1 -ProjectDir <專案> -SharedDir <shared>` 把受管資產（`.codelk/rules/**`、`.codelk/roles/**`、`.codelk/skills/**`、`.codelk/settings/mcp.json`）**複製**進專案 `.codelk/`，並在專案 `.codelk/manifest.json` 的 `shared` 區塊記下來源／版本／Hash（第一次同步＝接上；之後重新派生 shared 再跑同一條命令即可，其他專案各自跑一次即取得新能力）。專案若有可共享的技能或規則，由母版維護者**手動移植**回母版、驗證、commit，再重新派生 shared（沒有自動回灌腳本）。詳細生命週期見 [docs/MANUAL.md](docs/MANUAL.md) 第 8 節與 [docs/GETTING-STARTED.md](docs/GETTING-STARTED.md) 步驟 3、7。
 
 派生規則與限制見 [docs/DERIVATION.md](docs/DERIVATION.md)；`role == "template"` 時 `seed-project.ps1`／`sync-*.ps1` 拒絕執行，只允許派生。
 

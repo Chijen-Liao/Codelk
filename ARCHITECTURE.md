@@ -7,7 +7,7 @@
 
 ## 一、定位
 
-本目錄是**母版（template）**：一棵目錄樹涵蓋 v9 三庫（對應 profile：`framework`、`shared`、`project`）所需的全部檔案位置。**Git 分開版控**：由 [scripts/export-role.ps1](scripts/export-role.ps1) 依 [role.json](role.json) 的 profile 裁切、hoist、坍縮身份，派生各庫獨立倉庫。
+本目錄是**母版（template）**：一棵目錄樹涵蓋 v9 三庫（對應 profile：`framework`、`shared`、`project`）所需的全部檔案位置。**母版與派生的業務專案以 Git 分開版控**：由 [scripts/export-role.ps1](scripts/export-role.ps1) 依 [role.json](role.json) 的 profile 裁切、hoist、坍縮身份，派生各庫；其中 `shared` 是母版 `.codelk/` 共用資產的**派發產物**（每次改母版後重新派生覆蓋、不需獨立版控），母版才是唯一真實來源。
 
 規格依據：`E:\Codelk-Docs\ARCHITECTURE-v9.md`（以下稱 v9）。
 
@@ -127,7 +127,7 @@ Codelk-Project 的 .codelk/（SSOT）
 
 | v9 原文 | 本母版 profile | 說明 |
 |---|---|---|
-| `Codelk-VS` / `Codelk-Ecosystem` / `Codelk-Project` | `framework` / `shared` / `project` | 僅角色命名不同；目錄形狀對應關係見 [STRUCTURE.md](STRUCTURE.md) |
+| `Codelk-VS` / `Codelk-Ecosystem` / `Codelk-Project` | `framework` / `shared` / `project` | 僅角色命名不同；目錄形狀對應關係見 [STRUCTURE.md](STRUCTURE.md)。其中 `shared` 在本母版是派發產物、不獨立版控（見第三節） |
 | `scripts/sync-ecosystem.ps1` | `scripts/sync-shared.ps1` | 通道 2：共用資產同步 |
 | `.codelk/eco/`、`_eco/` | 不設獨立資料夾 | 共用資產直接併入 `.codelk/` 同名目錄（見第三節） |
 | `.codelk/mcp.json` | `.codelk/settings/mcp.json` | 統一為工具中立設定 |
@@ -145,6 +145,7 @@ v9 以 `.codelk/eco/` 與 `.codelk/project/` 兩個獨立子資料夾區分「�
 - 來源區分改由 `.codelk/manifest.json` 追蹤（記錄每個檔案來自哪個生態庫與版本／Hash），同步器據此判斷哪些檔案受管、哪些是專案自有、衝突時如何處理。
 - 此做法與「`.codelk/` 對應 `.claude/` 慣例」一致，也相容 v9 的雙通道同步與 Hash 校驗機制；差別只在檔案落點，不在機制。
 - **技能投影採指標 stub 而非 Junction**：`.codelk/skills/<name>/SKILL.md` 是唯一真實來源，`apply-settings.ps1` 在三工具 `skills/` 目錄各產生一個帶 `CODELK:SKILL-STUB:auto` 標記的 stub `SKILL.md`（frontmatter + 指向真實檔的指示），並記入 `render-state.json` 的 `skills` 雜湊。相較於 Windows Junction：跨平台、不需特殊權限、內容單一且可被 `Test-RenderFresh` 驗校；代價是兩段式載入（工具先讀 stub，代理再讀 `.codelk/skills/<name>/SKILL.md`，需要 Read 權限）。實測 Gemini CLI 不跟隨巢狀 Junction，只認直接位於 `skills/<name>` 的目錄，因此以 stub 統一三工具。
+- **shared 不獨立版控（只有模式 A）**：v9 把 Codelk-Ecosystem 視為可獨立演進的倉庫（模式 B：shared 倉庫 `git init` 後直接維護 `.codelk/rules/**` 等）。本母版不採用：shared 只是母版 `.codelk/` 共用資產的派發產物，改動永遠先進母版（模式 A）、重新派生 shared、再由 framework 端 `sync-shared.ps1` 推給各專案。專案寫出可共享的技能／規則時，由母版維護者手動移植回母版、驗證、commit（見 [docs/MAINTAINING.md](docs/MAINTAINING.md)「回灌 shared 資產到母版」）。好處：SSOT 唯一、shared 版號與母版一致、不需回灌腳本；代價：回灌靠人工、單一 shared 會推給所有專案（領域專屬技能不要放進母版）。
 
 ---
 
@@ -166,7 +167,7 @@ v9 以 `.codelk/eco/` 與 `.codelk/project/` 兩個獨立子資料夾區分「�
 4. **`.claude/`、`.codex/`、`.gemini/` 運行殼子目錄**：僅最小合法佔位，不入庫；其餘由啟動器／`apply-settings.ps1` 寫入。
 5. **`.codelk/local/` 狀態檔**：`secrets.env`、`models-cache.json`、`render-state.json`、`.sync.lock`、`migration-state.json` 由執行期腳本建立。
 6. **`.codelk/rules/`、`.codelk/skills/`、`.codelk/roles/` 內容**：`.codelk/rules/` 已建立 `powershell-standards.md`、`file-naming.md`、`git-tag-policy.md`（每次任務必讀的強制規範；framework／shared／project 都會帶走並由 `AGENTS.md` 索引）；`.codelk/docs/` 保留給按需查閱的長文契約；其餘技能、角色仍為空目錄佔位。`.codelk/scripts/lint-ps.ps1` 為 PowerShell 靜態檢查器（母版與 project 可用；framework 不含）。
-7. **三庫另兩庫的實體倉庫**：v9 的 `Codelk-VS 1.0.0` 與 `Codelk-Ecosystem` 不在本目錄；對應本母版的 `framework`／`shared` profile，由 `export-role.ps1` 派生或他處建立（本機 `Codelk-VS` 仍 0.2.0）。
+7. **三庫另兩庫的實體倉庫**：v9 的 `Codelk-VS 1.0.0` 與 `Codelk-Ecosystem` 不在本目錄；對應本母版的 `framework`／`shared` profile，由 `export-role.ps1` 派生（本機 `Codelk-VS` 仍 0.2.0）。`shared` 只是派發產物（不獨立版控），內容以母版 `.codelk/` 為準。
 
 ### 待處置
 

@@ -1,10 +1,11 @@
-# Codelk Shared（shared profile）
+# Codelk Shared（shared profile 派發目錄）
 
-共用資產倉：跨專案共享的規則、角色規範、技能與 MCP 定義。
+母版 `.codelk/` 共用資產的派發產物：跨專案共享的規則、角色規範、技能與 MCP 定義。
 
-## 這個倉庫是什麼
+## 這個目錄是什麼
 
 - **不是業務專案**：沒有啟動器（`start-*.ps1`）、沒有 `.claude/`／`.codex/`／`.gemini/` 運行殼，也沒有 `.codelk/local/` 與 `.codelk/manifest.json`。
+- **不是獨立版控的倉庫**：由母版 `export-role.ps1 -Role shared` 派生，內容只在母版 `.codelk/` 維護；改母版後重新派生覆蓋本目錄即可（不要 `git init` 後手改）。
 - 是業務專案的**共用資產上游**：由 framework 的 `scripts/sync-shared.ps1` 把受管資產同步進各專案，並記錄於專案的 `.codelk/manifest.json`（`shared` 區塊）。
 
 ## 目錄
@@ -26,4 +27,4 @@
 pwsh -NoProfile -File <framework>\scripts\sync-shared.ps1 -ProjectDir <專案> -SharedDir <本倉庫>
 ```
 
-修改共用資產後請更新 `CHANGELOG.md`（發版時另更新 `VERSION`），再讓各專案同步。
+修改共用資產請到母版 `.codelk/` 修改並 commit，重新派生本目錄覆蓋後，再讓各專案同步。

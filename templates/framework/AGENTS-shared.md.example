@@ -1,11 +1,12 @@
-# Codelk Shared（共用資產庫）
+# Codelk Shared（共用資產派發目錄）
 
-本倉庫是 Codelk 體系的 **shared（共用資產）倉庫**，用來集中維護跨專案共用的規則、角色、技能與 MCP 定義。它**不是可執行的業務專案**：沒有啟動器（`start-*.ps1`）、沒有三工具運行殼（`.claude/`、`.codex/`、`.gemini/`），也沒有 `.codelk/local/` 與 `.codelk/manifest.json`。
+本倉庫是 Codelk 體系的 **shared（共用資產）派發目錄**，用來把母版維護的跨專案共用規則、角色、技能與 MCP 定義分發給各業務專案。它**不是可執行的業務專案**：沒有啟動器（`start-*.ps1`）、沒有三工具運行殼（`.claude/`、`.codex/`、`.gemini/`），也沒有 `.codelk/local/` 與 `.codelk/manifest.json`。
 
-## 這個倉庫的角色
+## 這個目錄的角色
 
-- 它是 `sync-shared.ps1` 的**上游**：由 framework 倉庫執行 `pwsh -NoProfile -File <framework>\scripts\sync-shared.ps1 -ProjectDir <專案> -SharedDir <本倉庫>`，把受管範圍內的資產同步進各業務專案，並記入專案的 `.codelk/manifest.json` 的 `shared` 區塊（名稱、版本、Hash）。
-- 業務專案對來自 shared 的資產是**唯讀消費**；要改規則、角色或技能，在本倉庫修改並更新 `CHANGELOG.md`／`VERSION` 後，再由各專案執行 `sync-shared.ps1` 拉取更新。
+- 它是 `sync-shared.ps1` 的**上游**：由 framework 倉庫執行 `pwsh -NoProfile -File <framework>\scripts\sync-shared.ps1 -ProjectDir <專案> -SharedDir <本目錄>`，把受管範圍內的資產同步進各業務專案，並記入專案的 `.codelk/manifest.json` 的 `shared` 區塊（名稱、版本、Hash）。
+- **母版是唯一真實來源**：本目錄由母版 `export-role.ps1 -Role shared` 派生，更改請到母版 `.codelk/` 修改、重新派生覆蓋本目錄，再由各專案執行 `sync-shared.ps1` 拉取更新。**不要**在這裡 `git init` 後直接手改（會與母版漂移）。
+- 業務專案對來自 shared 的資產是**唯讀消費**；專案若有可跨專案共享的技能或規則，由母版維護者手動移植回母版、驗證、commit，再重新派生。
 
 ## 受管範圍（會同步到專案的檔案）
 
@@ -26,5 +27,5 @@
 
 ## 注意
 
-- 金鑰與端點**不得**寫進本倉庫或任何受管檔案（`.codelk/local/secrets.env` 只屬於業務專案）。
-- 本倉庫的目錄佈局是母版 `role = shared` 的派生結果；`owns`／`excludes` 定義見 `role.json`。
+- 金鑰與端點**不得**寫進本目錄或任何受管檔案（`.codelk/local/secrets.env` 只屬於業務專案）。
+- 本目錄的目錄佈局是母版 `role = shared` 的派生結果；`owns`／`excludes` 定義見 `role.json`。版本號與 `CHANGELOG.md` 跟隨母版，不另外維護。

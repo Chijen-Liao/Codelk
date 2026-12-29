@@ -30,7 +30,7 @@
 - Windows PowerShell 5.1+ 或 PowerShell 7+；執行腳本統一用 `pwsh -NoProfile -File <path>` 或 `powershell.exe -NoProfile -File <path>`（**不要**加 `-ExecutionPolicy Bypass`）。
 - Git。
 - 在 PATH 中：`claude`、`codex`、`gemini`、`code`（或 `Code.exe`）。
-- 若要用 `sync-shared.ps1`，另需一份 shared 倉庫（可由母版 `export-role.ps1 -Role shared` 派生）。
+- 若要用 `sync-shared.ps1`，另需一份 shared 派發目錄（由母版 `export-role.ps1 -Role shared` 派生；不需版控，改母版後重新派生覆蓋即可）。
 
 ---
 
@@ -122,17 +122,18 @@ ERROR: 同步中止：1 項衝突未覆寫（可用 -Force <relPath> 或 -ForceA
 
 ---
 
-## 步驟 3：同步共用資產到專案（通道 2，需要 shared 倉庫）
+## 步驟 3：同步共用資產到專案（通道 2，需要 shared 派發目錄）
 
 **目的**：把 shared 的規則、角色、技能與 `mcp.json` 推送到專案，並自動重建渲染。
 
 **shared 是什麼、怎麼用**：
 
-- shared 是一份**共用資產庫**（不是可執行的業務專案，沒有啟動器／運行殼／`manifest.json`）；由母版 `export-role.ps1 -Role shared` 派生（長期倉庫用 `-OutDir`）。
+- shared 是母版的**共用資產派發產物**（不是可執行的業務專案，沒有啟動器／運行殼／`manifest.json`）；由母版 `export-role.ps1 -Role shared` 派生。內容只在母版改，shared 目錄本身不需版控、不要 `git init` 後手改（會與母版漂移）。
 - 專案「使用」shared 的方式是**複製**而非連線：本步驟把 shared 的受管資產複製進專案 `.codelk/`，並在專案 `.codelk/manifest.json` 的 `shared` 區塊記下來源名稱／版本／Hash（這就是目前的「訂閱紀錄」）。同步後專案自給自足，shared 移走或離線不影響啟動。
 - **第一次同步**＝接上 shared（即使內容相同、`Written : 0` 也會 `SYNCED` 並填入 manifest 的 `shared` 區塊）。
-- **shared 之後更新**：在母版改 `.codelk/rules/**` 等 → 重新派生 shared → 對每個專案再跑一次本步驟；有變更 `SYNCED` 並自動重建渲染，沒變 `UP-TO-DATE`。多個專案各跑一次即可；一份 shared 對應多個專案複本，目前 manifest 只有單一 `shared` 區塊（不支援多來源）。
-- shared 目前內容很薄（三份規則、空 `roles/`、`skills/`、`mcp.json`），第一次同步主要會看到 `manifest.shared` 被填上；等你往 shared 加規則／技能，專案同步後才看得到新增。**技能**（`.codelk/skills/<name>/SKILL.md`）同步進專案後，自動重建會在三工具目錄產生指標 stub（`SKILL stubs` 行）；技能更名／刪除也會同步移除舊 stub。
+- **shared 之後更新**：在母版改 `.codelk/rules/**` 等 → 重新派生 shared 覆蓋既有目錄 → 對每個專案再跑一次本步驟；有變更 `SYNCED` 並自動重建渲染，沒變 `UP-TO-DATE`。多個專案各跑一次即可；一份 shared 對應多個專案複本，目前 manifest 只有單一 `shared` 區塊（不支援多來源）。
+- **回灌**：專案若有可跨專案共享的技能或規則，由母版維護者手動移植回母版 `.codelk/`、驗證、commit，再重新派生 shared；沒有自動回灌腳本（步驟見母版 `docs/MAINTAINING.md`）。同名但內容不同的檔在下次同步會報 `Untracked Collision`。
+- shared 目前內容很薄（三份規則、空 `roles/`、`skills/`、`mcp.json`），第一次同步主要會看到 `manifest.shared` 被填上；等你往母版加規則／技能，專案同步後才看得到新增。**技能**（`.codelk/skills/<name>/SKILL.md`）同步進專案後，自動重建會在三工具目錄產生指標 stub（`SKILL stubs` 行）；技能更名／刪除也會同步移除舊 stub。
 
 ```powershell
 pwsh -NoProfile -File scripts/sync-shared.ps1 -ProjectDir E:\MyProject -SharedDir E:\Codelk-Shared

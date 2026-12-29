@@ -34,7 +34,7 @@
 | 項目 | 需求 | 說明 |
 |---|---|---|
 | PowerShell | Windows PowerShell 5.1+ 或 PowerShell 7+ | 全倉腳本皆相容 5.1；執行統一用 `pwsh -NoProfile -File <path>` 或 `powershell.exe -NoProfile -File <path>`，**禁止** `-ExecutionPolicy Bypass` |
-| Git | 任意近期版本 | 母版與派生倉庫皆以 Git 分開版控；`export-role.ps1` 本身不執行 `git init` |
+| Git | 任意近期版本 | 母版與派生的業務專案以 Git 分開版控；`export-role.ps1` 本身不執行 `git init`。shared 是派發產物、不需版控 |
 | Claude Code | CLI 在 PATH 中 | 隔離啟動器 `start-claude.ps1` |
 | Codex CLI | CLI 在 PATH 中 | 隔離啟動器 `start-codex.ps1` |
 | Gemini CLI | CLI 在 PATH 中 | 隔離啟動器 `start-gemini.ps1` |
@@ -141,7 +141,7 @@ pwsh -NoProfile -File <framework>\scripts\sync-shared.ps1 -ProjectDir <project> 
 | profile | 職責 | 主要內容 |
 |---|---|---|
 | `framework` | 純基礎設施、不含治理內容 | `scripts/*.ps1`、`.codelk/bin/*.ps1`、`templates/**`、`docs/USER-GUIDE.md`、`AGENTS.md`、`.codelk/rules/**`（共用代理規範，改 `.ps1` 時的入口） |
-| `shared` | 跨專案共用治理資產 | `.codelk/rules/**`、`.codelk/roles/**`、`.codelk/skills/**`、`.codelk/settings/mcp.json`、`AGENTS.md`／`CLAUDE.md`（資產庫說明，`AGENTS.md` 由 `AGENTS-shared.md.example` 落根，非專案規則索引） |
+| `shared` | 跨專案共用治理資產（母版派發產物、不獨立版控） | `.codelk/rules/**`、`.codelk/roles/**`、`.codelk/skills/**`、`.codelk/settings/mcp.json`、`AGENTS.md`／`CLAUDE.md`（資產庫說明，`AGENTS.md` 由 `AGENTS-shared.md.example` 落根，非專案規則索引） |
 | `project` | 完整業務專案（母版快照裁切；僅維護者測試用） | 業務目錄骨架、`start-*.ps1`、`.codelk/**` SSOT、`docs/USER-GUIDE.md`；**沒有** `.codelk/manifest.json`、`.codelk/local/` 與 `.claude/.codex/.gemini` 初始殼（見第 4 節） |
 
 > 開新業務專案請用 framework 的 `seed-project.ps1`（第 4 節），不要用 `export-role.ps1 -Role project`。
@@ -508,17 +508,21 @@ Mode        : full
 
 ### shared 生態：專案如何「使用」shared（實體複製模型）
 
-- **複製，不是連線**：`sync-shared.ps1` 把 shared 的受管資產（`.codelk/rules/**`、`.codelk/roles/**`、`.codelk/skills/**`、`.codelk/settings/mcp.json`）**複製**進專案自己的 `.codelk/`，並把來源寫入專案 `.codelk/manifest.json` 的 `shared` 區塊（`name`／`source`／`version`／`hashes`）；之後專案自給自足，shared 倉庫移走或離線都不影響專案啟動（v9 的「實體 Vendoring／自包含運行」）。
-- **shared 倉庫本身不是可執行專案**：沒有 `start-*.ps1`、`.claude/.codex/.gemini` 運行殼、`.codelk/local/` 與 `manifest.json`；它只當上游，且有自己一份 `AGENTS.md`／`README.md` 說明用途（`templates/framework/AGENTS-shared.md.example`／`README-shared.md.example` 落根）。
+- **母版是唯一真實來源**：shared 的內容（`.codelk/rules/**`、`.codelk/roles/**`、`.codelk/skills/**`、`.codelk/settings/mcp.json`）只在母版維護；**不要**把派生出的 shared 目錄當成長期獨立倉庫 `git init` 後直接改（避免母版與 shared 兩邊各自漂移）。
+- **shared 是派發產物，不是獨立版控的角色**：每次用 `export-role.ps1 -Role shared` 從母版重新派生即可（輸出到 `dist/shared` 或固定目錄如 `E:\Codelk-Shared` 都行；內容變了直接重新派生覆蓋）。shared 的版號／變更紀錄與母版共用，不另外維護。
+- **複製，不是連線**：`sync-shared.ps1` 把 shared 的受管資產**複製**進專案自己的 `.codelk/`，並把來源寫入專案 `.codelk/manifest.json` 的 `shared` 區塊（`name`／`source`／`version`／`hashes`）；之後專案自給自足，shared 目錄移走或離線都不影響專案啟動（v9 的「實體 Vendoring／自包含運行」）。
+- **shared 目錄本身不是可執行專案**：沒有 `start-*.ps1`、`.claude/.codex/.gemini` 運行殼、`.codelk/local/` 與 `manifest.json`；它只當 `sync-shared.ps1 -SharedDir` 的上游，且有自己一份 `AGENTS.md`／`README.md` 說明用途（`templates/framework/AGENTS-shared.md.example`／`README-shared.md.example` 落根）。
 - **第一次 `sync-shared`＝訂閱**：目前沒有獨立的「訂閱設定檔」；成功的第一次同步後，`.codelk/manifest.json` 的 `shared` 區塊就是訂閱紀錄（專案端可用 `name`、`version`、`hashes` 判斷來源與版本）。即使內容與既有檔相同（`Written : 0`），仍會 `SYNCED` 並填入該區塊。
-- **更新生命週期（0 → N）**：
-  1. 母版新增／修改共用資產（`.codelk/rules/**`、`.codelk/skills/**`、`.codelk/roles/**`、`.codelk/settings/mcp.json`）。
-  2. 重新派生 shared：`pwsh -NoProfile -File scripts/export-role.ps1 -Role shared`（長期倉庫用 `-OutDir`）。
+- **更新生命週期（母版 → 專案）**：
+  1. 母版新增／修改共用資產（`.codelk/rules/**`、`.codelk/skills/**`、`.codelk/roles/**`、`.codelk/settings/mcp.json`），commit 到母版。
+  2. 重新派生 shared：`pwsh -NoProfile -File scripts/export-role.ps1 -Role shared`（如需固定路徑可加 `-OutDir E:\Codelk-Shared -Force`；它只是最新派生物，不需版控）。
   3. 由 framework 端對每個已接上 shared 的專案執行 `sync-shared.ps1 -ProjectDir <專案> -SharedDir <shared>`；有變更 → `SYNCED` 並自動重建渲染（`Render : OK`）；無變更 → `UP-TO-DATE`。
   4. 專案自身持續開發（`git commit`）不影響 shared 同步；同步只碰 shared 受管檔，專案自有的 `domain-rules.md`、`project-rules.md`、`src/` 等不受影響。
+- **回灌（專案 → 母版，手動移植）**：專案在 `.codelk/skills/<name>/` 寫出可跨專案共享的技能或規則後，由**母版維護者手動移植**回母版 `.codelk/`，再驗證、commit、重新派生 shared，其他專案下次 `sync-shared` 即取得新能力。沒有自動回灌腳本；步驟見 [docs/MAINTAINING.md](MAINTAINING.md)「回灌 shared 資產到母版」。
+  - 只移植受管內容（`.codelk/rules/**`、`.codelk/roles/**`、`.codelk/skills/**`（整個技能目錄含附帶檔案）、`.codelk/settings/mcp.json`），**不要**帶入專案的 `AGENTS.md`、`role.json`、`VERSION`、`CHANGELOG.md`。
+  - 同名衝突：若專案自行建了與母版同名的技能／規則但內容不同，下一次 `sync-shared` 會報 `Untracked Collision`（需 `-Force <relPath>` 或先合併）；回灌時盡量沿用專案內的目錄名與路徑，且只回灌「跨專案通用」者，領域專屬技能留在專案。
 - **多專案**：一份 shared 上游、每個專案各自複製一份；每個專案各跑一次 `sync-shared.ps1`。目前 `manifest.json` 只有單一 `shared` 區塊，不支援多個 shared 來源（要合併成一個 shared 倉庫）。
-- **版本號**：shared 的 `VERSION`／`CHANGELOG.md` 目前與母版共用（`role.json` 的 shared owns 含兩者）；內容變了但版號相同時，`sync-shared` 仍會因 Hash 不同而 `SYNCED`。發版時依 `.codelk/rules/git-tag-policy.md` 更新 `VERSION` 與 `CHANGELOG.md`。
-- **`shared` 倉庫的開發**：母版是唯一真實來源時，改母版後重派生（模式 A）；若把 shared 當長期獨立倉庫（v9 的 `Codelk-Ecosystem`，模式 B），在該倉庫 `git init` 並直接維護 `.codelk/rules/**` 等，**不要再對它跑 `export-role.ps1 -Force`**（會清掉 `.git` 與 commit）。
+- **版本號**：shared 的 `VERSION`／`CHANGELOG.md` 與母版共用（`role.json` 的 shared owns 含兩者）；內容變了但版號相同時，`sync-shared` 仍會因 Hash 不同而 `SYNCED`。發版時依 `.codelk/rules/git-tag-policy.md` 更新 `VERSION` 與 `CHANGELOG.md`。
 - **shared 裡的技能**：把技能放進 `.codelk/skills/<name>/SKILL.md`；`sync-shared` 複製到專案 `.codelk/` 後會自動呼叫 `apply-settings.ps1`，三工具的 stub 隨之建立。技能更名／刪除時，舊 stub 會由渲染器移除（僅限帶 `CODELK:SKILL-STUB:auto` 標記者）。
 
 ### 共同契約（兩通道相同）
@@ -571,7 +575,7 @@ pwsh -NoProfile -File <framework>\scripts\sync-shared.ps1 -ProjectDir <project> 
 ### 典型升級流程
 
 ```powershell
-# 在母版更新並重新派生 framework／shared，或直接在 framework／shared 倉庫更新
+# 在母版更新並重新派生 framework／shared 後
 pwsh -NoProfile -File <framework>\scripts\sync-framework.ps1 -ProjectDir <project>
 pwsh -NoProfile -File <framework>\scripts\sync-shared.ps1 -ProjectDir <project> -SharedDir <shared>
 # 兩者最後都會確認渲染產物最新；若有衝突依上面清單處理
