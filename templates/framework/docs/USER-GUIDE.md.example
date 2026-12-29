@@ -53,7 +53,7 @@ pwsh -NoProfile -File start-vs-code.ps1
 `pwsh -NoProfile -File start-vs-code.ps1 -IsolatedProfile`（或 `-UserDataDir <dir>` 自訂目錄），
 或雙擊 `start-vs-code-isolated.lnk`。
 
-**預期**：`apply-settings.ps1` 印出 `AGENTS.md`、三工具 `MCP`、`rulesIndex`、`render` 行與
+**預期**：`apply-settings.ps1` 印出 `AGENTS.md`、三工具 `MCP`、`SKILL stubs`、`rulesIndex`、`render` 行與
 `Mode        : full`；一次性驗證指令回覆 `OK` 且退出碼 0。結束後 `.codelk/local/render-state.json` 的
 `activeSessions` 應為 `[]`。
 
@@ -75,6 +75,7 @@ pwsh -NoProfile -File start-vs-code.ps1
   - `.codex/config.toml` 的 Codex gateway 設定（來自 `secrets.env`）：頂層 `# CODELK:MANAGED:TOP:START/END` 區塊的 `model`／`model_provider = "codelk"`，以及 `# CODELK:MANAGED:START/END` 區塊內的 `[model_providers.codelk]`（`base_url`、`env_key = "CODELK_API_KEY"`、`wire_api = "responses"`）與 `[projects."<專案根>"]`（`trust_level = "trusted"`）。這讓 **VS Code 整合終端直接打 `codex`**（沒有 `start-codex.ps1` 的 `-c` 引導參數）也能走 gateway、不要求登入；改 `secrets.env` 的 `CODEX_MODEL`／`OPENAI_BASE_URL` 後重跑 `apply-settings.ps1` 即可。
   - `${VAR}` 佔位符原樣保留，缺值只印黃色警告、不中止、不寫明文。
   - 剛播種的範本 `mcp.json` 是 `{ "mcpServers": {} }`（無 MCP）；需要時再把 Server 定義加進去：`mcpServers` 下每個具名 server 需有 `command` 或 `url`（例如 `{ "command": "npx", "args": ["-y", "<套件>"], "env": { "API_KEY": "${EXAMPLE_API_KEY}" } }` 或 `{ "url": "https://..." }`）；只有值「整串」為 `${VAR}` 的 `env` 項會轉成 Codex 的 `env_vars`。
+- **技能**：把技能放在 `.codelk/skills/<name>/SKILL.md`（唯一真實來源，附帶檔案也放同一目錄）。渲染時會在 `.claude/skills/<name>/SKILL.md`、`.codex/skills/<name>/SKILL.md`、`.gemini/skills/<name>/SKILL.md` 產生**指標 stub**：只帶 `name`／`description` frontmatter 與「執行前先讀 `.codelk/skills/<name>/SKILL.md`」指示，讓 Claude Code／Codex／Gemini 都能列出技能；正文與附帶檔案不複製，由代理按需讀取（需要 Read 權限）。工具目錄中非 Codelk 產生的同名 `SKILL.md` 會保留並警告；不要手改 stub（會被驗校為 `skill stub changed` 並由 `apply-settings.ps1` 重建）。
 
 ```powershell
 pwsh -NoProfile -File .codelk/bin/apply-settings.ps1
@@ -113,13 +114,13 @@ pwsh -NoProfile -File <framework>\scripts\sync-shared.ps1 -ProjectDir <本專案
 | `start-*.ps1` | 四支隔離啟動器（framework 管理） |
 | `start-*.lnk` | 五支啟動器捷徑（本機產物、不入庫；由 `.codelk/bin/new-launcher-shortcuts.ps1` 生成／重建） |
 | `.codelk/bin/` | `codelk-common.ps1`、`apply-settings.ps1`、`sync-models.ps1`、`new-launcher-shortcuts.ps1`（framework 管理） |
-| `.codelk/rules/`、`roles/`、`skills/` | 治理資產（`rules/` 為每次任務必讀的強制規範，例如 `file-naming.md`、`git-tag-policy.md`、`powershell-standards.md`；共用部分由 shared 同步） |
+| `.codelk/rules/`、`roles/`、`skills/` | 治理資產（`rules/` 為每次任務必讀的強制規範，例如 `file-naming.md`、`git-tag-policy.md`、`powershell-standards.md`；`skills/<name>/SKILL.md` 為技能唯一真實來源；共用部分由 shared 同步） |
 | `.codelk/scripts/` | 代理用腳本（`lint-ps.ps1`；新播種專案已內建） |
 | `.codelk/docs/` | 給代理按需查閱的長文契約（小寫 kebab-case） |
 | `.codelk/settings/mcp.json` | MCP 定義（工具中立） |
 | `.codelk/manifest.json` | 受管檔來源／版本／Hash（入庫） |
 | `.codelk/local/` | 私密與狀態（不入庫）：`secrets.env`、`models-cache.json`、`render-state.json`、`.sync.lock`、`backup/`、`vscode-user-data/`（`-IsolatedProfile` 的獨立 VS Code 設定檔） |
-| `.claude/`、`.codex/`、`.gemini/` | 三工具隔離運行殼（執行期產生，不入庫） |
+| `.claude/`、`.codex/`、`.gemini/` | 三工具隔離運行殼（執行期產生，不入庫；`.claude/skills`、`.codex/skills`、`.gemini/skills` 的 `SKILL.md` 為渲染器產生的指標 stub） |
 | `AGENTS.md`／`CLAUDE.md`／`GEMINI.md` | 代理規則入口與薄包覆 |
 | `src/`、`tests/`、`scripts/`、`config/`、`assets/`、`docs/`、`plans/`、`data/`、`output/`、`reports/`、`templates/` | 業務目錄 |
 | `docs/USER-GUIDE.md` | 本文件 |
@@ -135,6 +136,7 @@ pwsh -NoProfile -File <framework>\scripts\sync-shared.ps1 -ProjectDir <本專案
 | `專案仍有活躍會話：<tool> (pid N)` | 該工具還在執行，先關閉；已不存在的行程會被自動清除 |
 | `渲染產物已變更（...），但尚有活躍會話` | 先結束既有工具會話再啟動，或手動跑 `apply-settings.ps1` |
 | `渲染重建後驗校仍失敗` | 手動跑 `apply-settings.ps1` 看錯誤；多半是 `mcp.json` 或工具設定 JSON 有誤 |
+| `skill stub changed`／`skill stub missing` | `.claude/skills`、`.codex/skills`、`.gemini/skills` 的指標 stub 被改或刪；重跑 `apply-settings.ps1`（或直接啟動器）重建，不要手改 stub |
 | `找不到 CLI 指令：<tool>` | 把對應 CLI 加入 PATH |
 | `Win32 錯誤 193（%1 不是有效的 Win32 應用程式）` | 啟動器以 `.exe`／`.cmd` 優先解析 CLI；若仍出現，確認 PATH 中的工具墊片（npm 的 `.cmd` 或 `.exe`）存在且可執行 |
 | `Not inside a trusted directory and --skip-git-repo-check was not specified.`（Codex CLI） | 專案尚未 `git init`；Codex CLI 只把 Git 倉庫視為受信任目錄，`config.toml` 的 `[projects."<根>"]` 無法取代。在專案根目錄 `git init`，或改用 `start-codex.ps1 exec "..."`（會自動補 `--skip-git-repo-check`） |

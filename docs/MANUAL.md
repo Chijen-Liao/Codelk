@@ -156,7 +156,7 @@ pwsh -NoProfile -File <framework>\scripts\sync-shared.ps1 -ProjectDir <project> 
 ├── bin/                 # 【framework 管理】codelk-common.ps1、apply-settings.ps1、sync-models.ps1、new-launcher-shortcuts.ps1
 ├── rules/               # 每次任務必讀的強制規範（*.md；apply-settings 掃描根層級）
 ├── roles/               # 角色規範
-├── skills/              # 技能（<name>/SKILL.md）
+├── skills/              # 技能（<name>/SKILL.md；唯一真實來源，渲染時以 stub 投影至三工具）
 ├── agents/              # 代理定義
 ├── commands/            # 自訂指令
 ├── docs/                # 給代理按需查閱的長文契約
@@ -181,7 +181,7 @@ pwsh -NoProfile -File <framework>\scripts\sync-shared.ps1 -ProjectDir <project> 
 |---|---|---|
 | `.codelk/local/secrets.env` | 使用者 | `KEY=VALUE` 金鑰來源；啟動器載入為行程環境變數；`sync-models`／`install-global` 讀取 |
 | `.codelk/local/.sync.lock` | 所有變更型腳本（經 `Enter-CodelkLock`） | 專案級互斥鎖；200ms×2s 輪詢；陳舊鎖（持有 PID 已不存在）自動回收 |
-| `.codelk/local/render-state.json` | `apply-settings.ps1`（`rulesIndex`／`render`）＋啟動器（`activeSessions`） | 規則指紋、MCP 渲染雜湊、活躍會話清單 |
+| `.codelk/local/render-state.json` | `apply-settings.ps1`（`rulesIndex`／`render`）＋啟動器（`activeSessions`） | 規則指紋、MCP 與技能 stub 渲染雜湊、活躍會話清單 |
 | `.codelk/local/models-cache.json` | `sync-models.ps1` | 模型清單快取（`codelk-models-cache.v1`） |
 | `.codelk/manifest.json` | `seed-project.ps1`、`sync-framework.ps1`、`sync-shared.ps1`、`migrate-v02.ps1` | `framework`／`shared` 受管檔 Hash 與版本（`codelk-manifest.v1`）；**入庫** |
 | `.codelk/local/migration-state.json` | `migrate-v02.ps1` | 遷移狀態機（`backed_up` → `pending_merge` → `verified`） |
@@ -190,7 +190,7 @@ pwsh -NoProfile -File <framework>\scripts\sync-shared.ps1 -ProjectDir <project> 
 
 1. **零明文落盤**：金鑰只存在於 `.codelk/local/secrets.env`；`mcp.json` 與渲染後的三工具設定只保留 `${VAR}` 佔位符（Codex 改寫為 `env_vars = ["VAR"]`），不展開明文。
 2. **鎖與活躍會話**：任何會改寫專案狀態的腳本都先取 `.sync.lock`；渲染／同步／遷移在存在存活 `activeSessions` 時拒絕執行（啟動器會把實際 PID 與行程啟動時間登錄到 `render-state.json`，結束後自行清除）。
-3. **渲染可驗證**：`render-state.json` 記錄 `inputs`（`mcp.json`）與 `managed` 的受控內容雜湊（JSON 工具的 `mcpServers` 以 canonical JSON 計算、Codex 為 `# CODELK:MANAGED` 區塊）；啟動器每次啟動都比對受控內容，不符就自動重建或拒絕。工具執行期改寫同檔其他欄位（例如 Claude Code 寫入 `firstStartTime`）**不會**被當成過期。
+3. **渲染可驗證**：`render-state.json` 記錄 `inputs`（`mcp.json`、`secrets.env`、`.codelk/skills`）與 `managed` 的受控內容雜湊（JSON 工具的 `mcpServers` 以 canonical JSON 計算、Codex 為 `# CODELK:MANAGED` 區塊）以及 `skills`（各工具 stub `SKILL.md` 雜湊）；啟動器每次啟動都比對受控內容，不符就自動重建或拒絕。工具執行期改寫同檔其他欄位（例如 Claude Code 寫入 `firstStartTime`）**不會**被當成過期。
 
 ---
 
@@ -357,7 +357,7 @@ Shortcuts  : 5 file(s)
 1. 母版防護（role = template 拒絕）
 2. 找 CLI（PATH 中必須存在）
 3. 取 .codelk/local/.sync.lock（陳舊回收；200ms×2s 輪詢；逾時即報錯）
-4. 清陳舊 activeSessions；Test-RenderFresh 驗校 AGENTS.md 受控區塊、三工具 MCP 受控內容（`managed` 雜湊）、render-state.json
+4. 清陳舊 activeSessions；Test-RenderFresh 驗校 AGENTS.md 受控區塊、三工具 MCP 受控內容（`managed` 雜湊）、skill stubs（`skills` 雜湊）、render-state.json
    ├─ 相符 → 繼續
    ├─ 不符且無活躍會話 → 自動以 -LockHeld 呼叫 apply-settings.ps1 重建 → 再驗校
    └─ 不符且有活躍會話 → 中止，提示先結束既有會話
@@ -467,7 +467,11 @@ pwsh -NoProfile -File .codelk/bin/apply-settings.ps1 [-RefreshRulesOnly]
 - `mcp.json` 無法解析時報錯中止，不覆寫任何工具設定；工具設定 JSON 無法解析時拒絕覆寫該檔。
 - **容錯 JSON 解析（ConvertFrom-CodelkJson）**：工具執行期可能寫出僅大小寫不同的重複鍵（例如 Claude Code 的 `.claude/.claude.json` 的 `projects` 同時出現 `"E:/MyProject"` 與 `"e:/MyProject"`），PowerShell 內建 `ConvertFrom-Json` 在 5.1 與 7 都會以重複鍵例外中止。渲染器與 `Test-RenderFresh` 改用 `codelk-common.ps1` 的 `ConvertFrom-CodelkJson`（自製遞迴下墜解析器，回傳大小寫敏感 `OrderedDictionary`；需 PS 5.1+，不依賴 `-AsHashtable`），可解析並原樣保留這類重複鍵。
 - **Codex 受控區塊內的外來表**：Codex CLI 啟動後會把自己的 `[tui]` 表寫進 `.codex/config.toml`，而 toml_edit 會把它插在 `# CODELK:MANAGED:END` 之前（即受控區塊內）。驗校（`Test-RenderFresh`）改用 `codelk-common.ps1` 的 `Split-CodexManagedBlock` 只取渲染器擁有的區段（`[model_providers.codelk]`、`[projects."<root>"]`、`[mcp_servers.*]`）計算雜湊，外來表不算受控內容變更；重寫時把外來表搬出受控區塊之外保留（若區塊外已有同名表頭則不重複附加）。
-- 更新 `render-state.json` 的 `render`：`rendererVersion`（目前 `1.1.3`）、`root`、`inputHash`、`inputs`、`outputs`、`managed`；`managed` 為受控內容雜湊（JSON 的 `mcpServers` 以與 PowerShell 版本無關的 canonical JSON 計算；Codex 為 `# CODELK:MANAGED:TOP:START/END` 區塊 + `# CODELK:MANAGED:START/END` 區塊）。`inputs` 記 `.codelk/settings/mcp.json` 與 `.codelk/local/secrets.env`（存在時）；任一變動都會讓 `inputHash` 改變而觸發重建。Claude 與 Gemini 的 `managed` 雜湊相同時會是同一個值。
+- 更新 `render-state.json` 的 `render`：`rendererVersion`（目前 `1.1.4`）、`root`、`inputHash`、`inputs`、`outputs`、`managed`、`skills`；`managed` 為受控內容雜湊（JSON 的 `mcpServers` 以與 PowerShell 版本無關的 canonical JSON 計算；Codex 為 `# CODELK:MANAGED:TOP:START/END` 區塊 + `# CODELK:MANAGED:START/END` 區塊）。`inputs` 記 `.codelk/settings/mcp.json`、`.codelk/local/secrets.env`（存在時）與 `.codelk/skills`（技能清單與 `SKILL.md` 內容雜湊）；任一變動都會讓 `inputHash` 改變而觸發重建。`skills` 記錄本渲染器產生的各工具 skill stub 相對路徑 → 內容雜湊（`Test-RenderFresh` 依此驗校 stub 是否被改動或遺失）。Claude 與 Gemini 的 `managed` 雜湊相同時會是同一個值。
+- **技能投影（stub SKILL.md）**：`.codelk/skills/<name>/SKILL.md` 是技能唯一真實來源；`apply-settings.ps1` 在 `.claude/skills/<name>/SKILL.md`、`.codex/skills/<name>/SKILL.md`、`.gemini/skills/<name>/SKILL.md` 產生**指標 stub**（只帶 `name`／`description` frontmatter、`<!-- CODELK:SKILL-STUB:auto -->` 標記與「執行前先讀 `.codelk/skills/<name>/SKILL.md`」指示），讓三工具都能列出技能，但不複製正文與附帶檔案（兩段式載入：工具先讀 stub 的 frontmatter 觸發，代理再讀 `.codelk/skills/<name>/SKILL.md`，因此需要 Read 權限）。輸出多一行 `SKILL stubs : <UPDATED|UNCHANGED> (<N> skill(s), <M> stub(s))`。
+  - 工具目錄中**非 Codelk 產生**（無 `<!-- CODELK:SKILL-STUB:auto -->` 標記）的同名 `SKILL.md` 不覆寫、不記錄、不刪除，只印黃色警告。
+  - 技能更名／刪除後，舊 stub（須含標記）與其空技能目錄會被移除；工具自帶的目錄（例如 `.codex/skills/.system`）不受影響。
+  - `Test-RenderFresh` 偵測 stub 被改（`skill stub changed: <rel>`）、被刪（`skill stub missing: <rel>`）或 `.codelk/skills` 輸入變動（`render input changed (mcp.json / secrets.env / skills)`）後觸發重建。
 - **只比較受控內容**：工具設定檔的 `mcpServers`／Codex 受控區塊與上次相同時回報 `UNCHANGED`，不重寫整個檔案（保留工具執行期寫入的其他欄位與排版）。即使 `mcp.json` 為 `{ "mcpServers": {} }`，也會建立含 `"mcpServers": {}` 的設定檔（`CREATED`），讓後續驗校有檔可查。
 
 ### 輸出範例
@@ -479,6 +483,7 @@ AGENTS.md   : UPDATED (3 rule file(s))
 MCP .claude/.claude.json   : UPDATED
 MCP .gemini/settings.json  : CREATED
 MCP .codex/config.toml     : UPDATED
+SKILL stubs : UPDATED (1 skill(s), 3 stub(s))
 rulesIndex  : UPDATED (sha256:ae6a7acf...)
 render      : UPDATED (sha256:3da06162...)
 Mode        : full
@@ -514,6 +519,7 @@ Mode        : full
 - **多專案**：一份 shared 上游、每個專案各自複製一份；每個專案各跑一次 `sync-shared.ps1`。目前 `manifest.json` 只有單一 `shared` 區塊，不支援多個 shared 來源（要合併成一個 shared 倉庫）。
 - **版本號**：shared 的 `VERSION`／`CHANGELOG.md` 目前與母版共用（`role.json` 的 shared owns 含兩者）；內容變了但版號相同時，`sync-shared` 仍會因 Hash 不同而 `SYNCED`。發版時依 `.codelk/rules/git-tag-policy.md` 更新 `VERSION` 與 `CHANGELOG.md`。
 - **`shared` 倉庫的開發**：母版是唯一真實來源時，改母版後重派生（模式 A）；若把 shared 當長期獨立倉庫（v9 的 `Codelk-Ecosystem`，模式 B），在該倉庫 `git init` 並直接維護 `.codelk/rules/**` 等，**不要再對它跑 `export-role.ps1 -Force`**（會清掉 `.git` 與 commit）。
+- **shared 裡的技能**：把技能放進 `.codelk/skills/<name>/SKILL.md`；`sync-shared` 複製到專案 `.codelk/` 後會自動呼叫 `apply-settings.ps1`，三工具的 stub 隨之建立。技能更名／刪除時，舊 stub 會由渲染器移除（僅限帶 `CODELK:SKILL-STUB:auto` 標記者）。
 
 ### 共同契約（兩通道相同）
 
@@ -709,6 +715,8 @@ pwsh -NoProfile -File <framework>\scripts\optional\install-global.ps1 -Uninstall
 | 直接派生 project 後執行 `apply-settings`／`start-*` 失敗或無 `secrets.env` | 用了 `export-role.ps1 -Role project` 而不是 `seed-project.ps1` | 改用 framework 的 `seed-project.ps1` 建立專案（見第 4 節「派生 project vs 播種」） |
 | `取得鎖逾時：目前由 <op>（pid N）持有` | 另一支腳本仍在執行，或鎖檔持有 PID 存活 | 等它結束；若確定卡住，確認該 PID 後結束它（陳舊鎖會自動回收） |
 | `專案仍有活躍會話：<tool> (pid N)；請先結束後再執行。` | 某個工具仍在執行（`render-state.json` 的 `activeSessions` 有存活 PID） | 關閉該工具；若行程已不存在，重跑任何腳本會自動清除陳舊會話 |
+| `skill stub changed: <rel>`／`skill stub missing: <rel>`／`render input changed (mcp.json / secrets.env / skills)` | `.claude/skills`、`.codex/skills`、`.gemini/skills` 的指標 stub 被改／刪，或 `.codelk/skills` 變動 | 重跑 `apply-settings.ps1`（或直接啟動器，會自動重建）；不要在工具目錄手改 stub |
+| `WARNING: <rel> 已存在且非 Codelk 產生（無 <!-- CODELK:SKILL-STUB:auto --> 標記），已保留、不覆寫。` | 工具目錄已有同名但非 Codelk 產生的 `SKILL.md` | 該檔被保留；若希望由 Codelk 接管，先自行移除或改名該檔後重跑 `apply-settings.ps1` |
 | `渲染產物已變更（...），但尚有活躍會話` | 改了規則或 `mcp.json`，但舊會話還在 | 先結束既有會話，再啟動；或關閉後手動跑 `apply-settings.ps1` |
 | `渲染重建後驗校仍失敗：...` | 自動重建後 `render-state.json` 仍不符（例如檔案被鎖、`mcp.json` 無效） | 手動跑 `apply-settings.ps1` 看錯誤訊息，修正後重試 |
 | `找不到 CLI 指令：<tool>` | CLI 不在 PATH | 安裝並確認 `claude`／`codex`／`gemini`／`code` 可在終端直接執行 |
@@ -773,6 +781,7 @@ pwsh -NoProfile -File <framework>\scripts\optional\install-global.ps1 -Uninstall
 | 全域設定備份／manifest | `%USERPROFILE%\.codelk-global\` |
 | 規則檔（會被索引） | `<專案>/.codelk/rules/*.md`（僅根層級） |
 | MCP 定義 | `<專案>/.codelk/settings/mcp.json` |
+| 技能定義（唯一真實來源） | `<專案>/.codelk/skills/<name>/SKILL.md`（三工具端 `.claude/skills`／`.codex/skills`／`.gemini/skills` 為渲染器產生的指標 stub） |
 | 啟動器捷徑 | `<專案>/start-*.lnk`（本機產物、不入庫；由 `.codelk/bin/new-launcher-shortcuts.ps1` 重建） |
 | 專案 `.gitignore` 範本 | `templates/framework/gitignore.project.example` |
 

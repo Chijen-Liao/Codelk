@@ -18,7 +18,12 @@
     - 依 secrets.env 渲染 Codex gateway 設定到 .codex/config.toml（model/model_provider 於頂層
       # CODELK:MANAGED:TOP:START/END 區塊，[model_providers.codelk] 與專案 trust 於 # CODELK:MANAGED
       區塊）；VS Code 整合終端直接開 codex 時沒有啟動器的 -c 引導參數，須靠此設定才不會要求登入
-    - 計算輸入（mcp.json、secrets.env）與三份產物受控內容的 SHA-256，記入 render-state.json 的 render 欄位
+    - 把 .codelk/skills/<name>/SKILL.md 以「指標 stub」投影到 .claude/skills、.codex/skills、.gemini/skills：
+      stub 只含 frontmatter（name／description）與指向 .codelk/skills/<name>/SKILL.md 的指示，正文與附帶
+      檔案仍只存在 .codelk/skills（單一真實來源）；工具目錄中非 Codelk 產生（無 CODELK:SKILL-STUB:auto
+      標記）的同名 SKILL.md 不覆寫、不記錄、不刪除，只印警告；技能移除後刪除含標記的舊 stub 與空目錄
+    - 計算輸入（mcp.json、secrets.env、.codelk/skills）與三份產物受控內容及 skill stub 的 SHA-256，記入
+      render-state.json 的 render 欄位
 .PARAMETER LockHeld
   呼叫方已持有 .sync.lock；驗證鎖檔存在後沿用，不釋放，並略過自身的活躍會話檢查。
 .PARAMETER RefreshRulesOnly
@@ -662,6 +667,89 @@ function Render-CodexConfig {
     return [pscustomobject]@{ RelPath = $RelPath; Status = $status; FileHash = $fileHash; ManagedHash = $managedHash }
 }
 
+function Render-SkillStubs {
+    # 把 .codelk/skills/<name>/SKILL.md 以「指標 stub」投影到三工具 skills 目錄。
+    # stub 只帶 frontmatter（name／description）與指向 .codelk/skills/<name>/SKILL.md 的指示；
+    # 正文與附帶檔案仍只存在 .codelk/skills（單一真實來源）。工具目錄中非本渲染器產生的
+    # 同名 SKILL.md 不覆寫、不記錄、不刪除，只警告。
+    param([object]$OldStubMap)
+    $expected = [ordered]@{}
+    $created = 0
+    $updated = 0
+    $unchanged = 0
+    $skipped = 0
+    $deleted = 0
+    $skills = @(Get-CodelkSkills)
+    $tools = @('.claude/skills', '.codex/skills', '.gemini/skills')
+    $warnedNonCodelk = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::Ordinal)
+    foreach ($sk in $skills) {
+        $dirName = [string](Get-Prop -Object $sk -Name 'DirName')
+        $content = (Build-SkillStubContent -Skill $sk) -replace "`r`n", "`n"
+        $contentHash = 'sha256:' + (Get-Sha256Hex -Text $content)
+        foreach ($toolRel in $tools) {
+            $rel = $toolRel + '/' + $dirName + '/SKILL.md'
+            $abs = [System.IO.Path]::Combine($script:Root, ($rel -replace '/', [System.IO.Path]::DirectorySeparatorChar))
+            $exists = [System.IO.File]::Exists($abs)
+            if ($exists) {
+                $old = Read-Text -Path $abs
+                if ($old.IndexOf($script:SkillStubMarker, [System.StringComparison]::Ordinal) -lt 0) {
+                    # 非 Codelk 產生的 skill：保留使用者內容，不列入受管 stub
+                    Add-Warn ('{0} 已存在且非 Codelk 產生（無 {1} 標記），已保留、不覆寫。' -f $rel, $script:SkillStubMarker)
+                    [void]$warnedNonCodelk.Add($rel)
+                    $skipped++
+                    continue
+                }
+                $oldNorm = ($old -replace "`r`n", "`n")
+                if ($oldNorm -ceq $content) {
+                    $unchanged++
+                    $expected[$rel] = $contentHash
+                    continue
+                }
+            }
+            Write-TextAtomic -Path $abs -Content $content
+            if ($exists) { $updated++ } else { $created++ }
+            $expected[$rel] = $contentHash
+        }
+    }
+    # 已移除技能的舊 stub：只刪含有 Codelk 標記者
+    if ($null -ne $OldStubMap) {
+        foreach ($e in @(Get-MapEntries -Object $OldStubMap)) {
+            $rel = [string]$e.Name
+            if ($expected.Contains($rel)) { continue }
+            if ($warnedNonCodelk.Contains($rel)) { continue }
+            $abs = [System.IO.Path]::Combine($script:Root, ($rel -replace '/', [System.IO.Path]::DirectorySeparatorChar))
+            if (-not [System.IO.File]::Exists($abs)) { continue }
+            $old = Read-Text -Path $abs
+            if ($old.IndexOf($script:SkillStubMarker, [System.StringComparison]::Ordinal) -lt 0) {
+                Add-Warn ('{0} 為非 Codelk 產生，已保留、不刪除。' -f $rel)
+                continue
+            }
+            try {
+                [System.IO.File]::Delete($abs)
+                $deleted++
+                # 順手移除空的技能目錄（僅在該技能目錄已無任何檔案時）
+                $parentDir = [System.IO.Path]::GetDirectoryName($abs)
+                if ([System.IO.Directory]::Exists($parentDir) -and [System.IO.Directory]::GetFileSystemEntries($parentDir).Length -eq 0) {
+                    [System.IO.Directory]::Delete($parentDir, $false)
+                }
+            } catch {
+                Add-Warn ('無法刪除舊 skill stub：{0}（{1}）' -f $rel, $_.Exception.Message)
+            }
+        }
+    }
+    $changed = ($created + $updated + $deleted) -gt 0
+    return [pscustomobject]@{
+        Stubs     = [pscustomobject]$expected
+        Skills    = $skills.Count
+        Created   = $created
+        Updated   = $updated
+        Unchanged = $unchanged
+        Deleted   = $deleted
+        Changed   = $changed
+        Status    = $(if ($changed) { 'UPDATED' } else { 'UNCHANGED' })
+    }
+}
+
 # ---------------------------------------------------------------------------
 # 主流程
 # ---------------------------------------------------------------------------
@@ -775,6 +863,11 @@ try {
         $geminiResult = Render-JsonToolSettings -RelPath $geminiRel -Tool 'gemini' -Servers $mcp.Servers
         $codexResult = Render-CodexConfig -RelPath $codexRel -Servers $mcp.Servers -Gateway $gateway
 
+        $oldRenderForStubs = Get-Prop -Object $state -Name 'render'
+        $oldStubMap = $null
+        if ($null -ne $oldRenderForStubs) { $oldStubMap = Get-Prop -Object $oldRenderForStubs -Name 'skills' }
+        $stubResult = Render-SkillStubs -OldStubMap $oldStubMap
+
         $outputs = [ordered]@{}
         $managed = [ordered]@{}
         foreach ($res in @($claudeResult, $geminiResult, $codexResult)) {
@@ -794,6 +887,9 @@ try {
             $inputs['.codelk/local/secrets.env'] = $secretsHash
             $inputHash = 'sha256:' + (Get-Sha256Hex -Text ($inputHash + "`n" + $secretsHash))
         }
+        $skillsInputHash = Get-CodelkSkillsInputHash
+        $inputs['.codelk/skills'] = $skillsInputHash
+        $inputHash = 'sha256:' + (Get-Sha256Hex -Text ($inputHash + "`n" + $skillsInputHash))
 
         $newRender = [pscustomobject][ordered]@{
             rendererVersion = $script:RendererVersion
@@ -802,6 +898,7 @@ try {
             inputs          = [pscustomobject]$inputs
             outputs         = [pscustomobject]$outputs
             managed         = [pscustomobject]$managed
+            skills          = $stubResult.Stubs
         }
         $oldRender = Get-Prop -Object $state -Name 'render'
         $oldRenderJson = ''
@@ -819,6 +916,7 @@ try {
         foreach ($res in @($claudeResult, $geminiResult, $codexResult)) {
             Write-Output ('MCP {0,-22} : {1}' -f $res.RelPath, $res.Status)
         }
+        Write-Output ('SKILL stubs : {0} ({1} skill(s), {2} stub(s))' -f $stubResult.Status, $stubResult.Skills, @(Get-MapEntries -Object $stubResult.Stubs).Count)
         $stateStatus = 'UNCHANGED'
         if ($stateChanged -or $renderChanged) { $stateStatus = 'UPDATED' }
         Write-Output ('rulesIndex  : {0} ({1})' -f $stateStatus, $finalIndex.fingerprint)

@@ -13,9 +13,10 @@ $ErrorActionPreference = 'Stop'
 $script:Utf8NoBom = [System.Text.UTF8Encoding]::new($false)
 $script:AcquiredLock = $false
 $script:LockPath = ''
-$script:RendererVersion = '1.1.3'
+$script:RendererVersion = '1.1.4'
 $script:ManagedStart = '<!-- CODELK:MANAGED:START -->'
 $script:ManagedEnd = '<!-- CODELK:MANAGED:END -->'
+$script:SkillStubMarker = '<!-- CODELK:SKILL-STUB:auto -->'
 
 
 function Get-Prop {
@@ -653,6 +654,129 @@ function Get-RulesFingerprint {
     return ('sha256:' + (Get-Sha256Hex -Text $fingerprintText))
 }
 
+function ConvertFrom-SkillFrontmatter {
+    # 解析 SKILL.md 的 YAML frontmatter（只取 name／description 單行值；無法解析時回傳空值）
+    param([string]$Text)
+    $result = [ordered]@{ Name = ''; Description = '' }
+    if ($null -eq $Text) { return $result }
+    $t = $Text
+    if ($t.Length -gt 0 -and [int]$t[0] -eq 0xFEFF) { $t = $t.Substring(1) }
+    $lines = @($t -split "`r?`n")
+    if ($lines.Count -lt 2) { return $result }
+    if ($lines[0].Trim() -ne '---') { return $result }
+    $end = -1
+    for ($i = 1; $i -lt $lines.Count; $i++) {
+        if ($lines[$i].Trim() -eq '---') { $end = $i; break }
+    }
+    if ($end -lt 0) { return $result }
+    for ($i = 1; $i -lt $end; $i++) {
+        $line = [string]$lines[$i]
+        $trim = $line.Trim()
+        if ($trim.Length -eq 0 -or $trim.StartsWith('#')) { continue }
+        $colon = $line.IndexOf(':')
+        if ($colon -lt 1) { continue }
+        $key = $line.Substring(0, $colon).Trim().ToLowerInvariant()
+        $val = $line.Substring($colon + 1).Trim()
+        if ($val.Length -ge 2) {
+            $first = $val.Substring(0, 1)
+            $last = $val.Substring($val.Length - 1, 1)
+            if (($first -eq '"' -and $last -eq '"') -or ($first -eq "'" -and $last -eq "'")) {
+                $val = $val.Substring(1, $val.Length - 2)
+                if ($first -eq '"') {
+                    $val = $val.Replace('\"', '"').Replace('\\', '\')
+                }
+            }
+        }
+        if ($key -eq 'name') { $result['Name'] = $val }
+        elseif ($key -eq 'description') { $result['Description'] = $val }
+    }
+    return $result
+}
+
+function ConvertTo-SkillYamlQuoted {
+    # 產生雙引號 YAML 字串值（單行；換行轉空白）
+    param([string]$Value)
+    $s = [string]$Value
+    $s = $s -replace "`r", ' '
+    $s = $s -replace "`n", ' '
+    $s = $s.Replace('\', '\\').Replace('"', '\"')
+    return ('"' + $s + '"')
+}
+
+function Get-CodelkSkills {
+    # 掃描 .codelk/skills/<name>/SKILL.md（直接子目錄），回傳技能清單
+    param()
+    $skillsDir = [System.IO.Path]::Combine([System.IO.Path]::Combine($script:Root, '.codelk'), 'skills')
+    $list = New-Object System.Collections.ArrayList
+    if (-not [System.IO.Directory]::Exists($skillsDir)) {
+        return @()
+    }
+    foreach ($dir in [System.IO.Directory]::GetDirectories($skillsDir)) {
+        $dirName = [System.IO.Path]::GetFileName($dir)
+        if ([string]::IsNullOrWhiteSpace($dirName)) { continue }
+        if ($dirName.StartsWith('.')) { continue }
+        $skillFile = [System.IO.Path]::Combine($dir, 'SKILL.md')
+        if (-not [System.IO.File]::Exists($skillFile)) { continue }
+        $text = Read-Text -Path $skillFile
+        $fm = ConvertFrom-SkillFrontmatter -Text $text
+        $name = [string]$fm['Name']
+        if ([string]::IsNullOrWhiteSpace($name)) { $name = $dirName }
+        $desc = [string]$fm['Description']
+        $desc = ($desc -replace "`r", ' ' -replace "`n", ' ').Trim()
+        [void]$list.Add([pscustomobject]@{
+            DirName     = $dirName
+            Name        = $name
+            Description = $desc
+            RelPath     = ('.codelk/skills/' + $dirName + '/SKILL.md')
+        })
+    }
+    return @($list.ToArray() | Sort-Object -Property DirName)
+}
+
+function Build-SkillStubContent {
+    # 產生工具端 stub SKILL.md 內容（指標；真正定義留在 .codelk/skills/<dir>/SKILL.md）
+    param([object]$Skill)
+    $dirName = [string](Get-Prop -Object $Skill -Name 'DirName')
+    $name = [string](Get-Prop -Object $Skill -Name 'Name')
+    $desc = [string](Get-Prop -Object $Skill -Name 'Description')
+    $realRel = '.codelk/skills/' + $dirName + '/SKILL.md'
+    $descOut = $desc
+    if ($descOut.Length -gt 0) {
+        $descOut = $descOut + '（Codelk 指標：執行前先讀 ' + $realRel + '）'
+    } else {
+        $descOut = 'Codelk 指標：執行前先讀 ' + $realRel
+    }
+    $lines = New-Object System.Collections.ArrayList
+    [void]$lines.Add('---')
+    [void]$lines.Add('name: ' + (ConvertTo-SkillYamlQuoted -Value $name))
+    [void]$lines.Add('description: ' + (ConvertTo-SkillYamlQuoted -Value $descOut))
+    [void]$lines.Add('---')
+    [void]$lines.Add('')
+    [void]$lines.Add($script:SkillStubMarker)
+    [void]$lines.Add(('# {0}（Codelk 技能指標）' -f $name))
+    [void]$lines.Add('')
+    [void]$lines.Add(('本檔由 Codelk 自動產生（`apply-settings.ps1`），真正的技能定義在專案根的 `{0}`。' -f $realRel))
+    [void]$lines.Add(('開始執行此技能前，必須先讀取 `{0}`；該目錄是此技能的 base 目錄，附帶檔案與腳本路徑都相對於它。' -f $realRel))
+    [void]$lines.Add('')
+    return ($lines.ToArray() -join "`n")
+}
+
+function Get-CodelkSkillsInputHash {
+    # .codelk/skills 的輸入雜湊（技能檔清單與內容）；用於判斷 stub 是否需重建
+    $entries = New-Object System.Collections.ArrayList
+    foreach ($sk in @(Get-CodelkSkills)) {
+        $rel = [string](Get-Prop -Object $sk -Name 'RelPath')
+        $abs = [System.IO.Path]::Combine($script:Root, ($rel -replace '/', [System.IO.Path]::DirectorySeparatorChar))
+        $hash = ''
+        if ([System.IO.File]::Exists($abs)) { $hash = Get-FileSha256 -Path $abs }
+        [void]$entries.Add(([string](Get-Prop -Object $sk -Name 'DirName') + ':' + $hash))
+    }
+    if ($entries.Count -eq 0) {
+        return ('sha256:' + (Get-Sha256Hex -Text ('absent')))
+    }
+    return ('sha256:' + (Get-Sha256Hex -Text ($entries.ToArray() -join "`n")))
+}
+
 function Test-RenderFresh {
     $reasons = New-Object System.Collections.ArrayList
     $state = Read-RenderState
@@ -710,8 +834,10 @@ function Test-RenderFresh {
             $secretsHash = 'sha256:' + (Get-Sha256Hex -Text (Read-Text -Path $secretsPath))
             $expectedInput = 'sha256:' + (Get-Sha256Hex -Text ($mcpInput + "`n" + $secretsHash))
         }
+        $skillsInput = Get-CodelkSkillsInputHash
+        $expectedInput = 'sha256:' + (Get-Sha256Hex -Text ($expectedInput + "`n" + $skillsInput))
         if ([string](Get-Prop -Object $render -Name 'inputHash') -ne $expectedInput) {
-            [void]$reasons.Add('render input changed (mcp.json / secrets.env)')
+            [void]$reasons.Add('render input changed (mcp.json / secrets.env / skills)')
         }
         $managed = Get-Prop -Object $render -Name 'managed'
         if ($null -eq $managed) {
@@ -772,6 +898,36 @@ function Test-RenderFresh {
                     $actualHash = 'sha256:' + (Get-Sha256Hex -Text ($blockText + "`n"))
                     if ($actualHash -ne $codexExpected) {
                         [void]$reasons.Add(('managed content changed: ' + $codexRel))
+                    }
+                }
+            }
+            # 技能 stub：驗證 render.skills 清單中的每個指標檔仍存在且為同一內容（非 Codelk 產生者不計）
+            $skillsMap = Get-Prop -Object $render -Name 'skills'
+            if ($null -ne $skillsMap) {
+                foreach ($e in @(Get-MapEntries -Object $skillsMap)) {
+                    $rel = [string]$e.Name
+                    $expectedHash = [string]$e.Value
+                    $abs = [System.IO.Path]::Combine($script:Root, ($rel -replace '/', [System.IO.Path]::DirectorySeparatorChar))
+                    if (-not [System.IO.File]::Exists($abs)) {
+                        [void]$reasons.Add(('skill stub missing: ' + $rel))
+                        continue
+                    }
+                    $stubText = (Read-Text -Path $abs) -replace "`r`n", "`n"
+                    $actualHash = 'sha256:' + (Get-Sha256Hex -Text $stubText)
+                    if ($actualHash -ne $expectedHash) {
+                        [void]$reasons.Add(('skill stub changed: ' + $rel))
+                    }
+                }
+                foreach ($sk in @(Get-CodelkSkills)) {
+                    $dirName = [string](Get-Prop -Object $sk -Name 'DirName')
+                    foreach ($toolRel in @('.claude/skills', '.codex/skills', '.gemini/skills')) {
+                        $rel = $toolRel + '/' + $dirName + '/SKILL.md'
+                        if ($null -eq (Get-Prop -Object $skillsMap -Name $rel)) {
+                            $abs = [System.IO.Path]::Combine($script:Root, ($rel -replace '/', [System.IO.Path]::DirectorySeparatorChar))
+                            if (-not [System.IO.File]::Exists($abs)) {
+                                [void]$reasons.Add(('skill stub missing: ' + $rel))
+                            }
+                        }
                     }
                 }
             }

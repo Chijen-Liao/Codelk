@@ -90,18 +90,18 @@ Codelk-Ecosystem/
 │       └── .sync.lock                   # 專案級互斥鎖（同步器／渲染器／啟動器共用）
 │
 ├── .claude/                             # 【.gitignore】Claude 隔離運行殼（CLAUDE_CONFIG_DIR）
-│   ├── skills/                          # 受管 Junction：_eco/ → .codelk/eco/skills/、_project/ → .codelk/project/skills/
+│   ├── skills/<name>/SKILL.md           # 技能指標 stub（apply-settings.ps1 產生；指向 .codelk/skills/<name>/SKILL.md）
 │   ├── settings.json                    # apply-settings.ps1 渲染合併寫入
 │   ├── projects/                        # 本專案專屬 Session 對話歷史
 │   └── .claude.json                     # 本專案專屬快取與狀態
 │
 ├── .codex/                              # 【.gitignore】Codex 隔離運行殼（CODEX_HOME）
-│   ├── skills/                          # 受管 Junction 投影
+│   ├── skills/<name>/SKILL.md           # 技能指標 stub（apply-settings.ps1 產生）
 │   ├── config.toml                      # apply-settings.ps1 轉譯合併寫入
 │   └── sessions/
 │
 └── .gemini/                             # 【.gitignore】Gemini 隔離運行殼（GEMINI_CLI_HOME）
-    ├── skills/                          # 受管 Junction 投影
+    ├── skills/<name>/SKILL.md           # 技能指標 stub（apply-settings.ps1 產生）
     ├── settings.json                    # apply-settings.ps1 轉譯寫入
     └── tmp/
 ```
@@ -131,6 +131,7 @@ Codelk-Project 的 .codelk/（SSOT）
 | `scripts/sync-ecosystem.ps1` | `scripts/sync-shared.ps1` | 通道 2：共用資產同步 |
 | `.codelk/eco/`、`_eco/` | 不設獨立資料夾 | 共用資產直接併入 `.codelk/` 同名目錄（見第三節） |
 | `.codelk/mcp.json` | `.codelk/settings/mcp.json` | 統一為工具中立設定 |
+| `.claude/.codex/.gemini/skills` 受管 Junction 投影 | 指標 stub `SKILL.md` | 三工具 `skills/<name>/SKILL.md` 為渲染器產生的 stub，指向 `.codelk/skills/<name>/SKILL.md`（跨平台、可驗校、不需特殊權限） |
 
 
 ---
@@ -143,6 +144,7 @@ v9 以 `.codelk/eco/` 與 `.codelk/project/` 兩個獨立子資料夾區分「�
 - 未來若納入某個**領域生態庫**的資產，直接放進同名目錄（例：生態規則 → `.codelk/rules/`、技能 → `.codelk/skills/`、MCP → `.codelk/settings/mcp.json`），**不另開 `eco/` 之類的獨立資料夾**。
 - 來源區分改由 `.codelk/manifest.json` 追蹤（記錄每個檔案來自哪個生態庫與版本／Hash），同步器據此判斷哪些檔案受管、哪些是專案自有、衝突時如何處理。
 - 此做法與「`.codelk/` 對應 `.claude/` 慣例」一致，也相容 v9 的雙通道同步與 Hash 校驗機制；差別只在檔案落點，不在機制。
+- **技能投影採指標 stub 而非 Junction**：`.codelk/skills/<name>/SKILL.md` 是唯一真實來源，`apply-settings.ps1` 在三工具 `skills/` 目錄各產生一個帶 `CODELK:SKILL-STUB:auto` 標記的 stub `SKILL.md`（frontmatter + 指向真實檔的指示），並記入 `render-state.json` 的 `skills` 雜湊。相較於 Windows Junction：跨平台、不需特殊權限、內容單一且可被 `Test-RenderFresh` 驗校；代價是兩段式載入（工具先讀 stub，代理再讀 `.codelk/skills/<name>/SKILL.md`，需要 Read 權限）。實測 Gemini CLI 不跟隨巢狀 Junction，只認直接位於 `skills/<name>` 的目錄，因此以 stub 統一三工具。
 
 ---
 

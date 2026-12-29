@@ -15,7 +15,7 @@
 | `scripts/migrate-v02.ps1` | 0.2.0 舊專案三階段冪等遷移 |
 | `scripts/optional/install-global.ps1` | 可選：把 `secrets.env` 寫入目前使用者的全域工具設定 |
 | `.codelk/bin/codelk-common.ps1` | 共用函式庫（鎖、狀態、Hash、原子寫入、活躍會話） |
-| `.codelk/bin/apply-settings.ps1` | 渲染 `AGENTS.md` 受控規則索引與三工具 MCP 設定 |
+| `.codelk/bin/apply-settings.ps1` | 渲染 `AGENTS.md` 受控規則索引、三工具 MCP 設定與技能 stub（`.codelk/skills` → 三工具 `skills/`） |
 | `.codelk/bin/sync-models.ps1` | 查詢端點更新 `.codelk/local/models-cache.json` |
 | `.codelk/bin/new-launcher-shortcuts.ps1` | 在專案根目錄生成五支啟動器捷徑（`start-*.lnk`；本機產物、不入庫） |
 | `templates/` | 專案骨架範本（`*.example`；由 `seed-project.ps1` 剝除後落至專案） |
@@ -132,7 +132,7 @@ ERROR: 同步中止：1 項衝突未覆寫（可用 -Force <relPath> 或 -ForceA
 - 專案「使用」shared 的方式是**複製**而非連線：本步驟把 shared 的受管資產複製進專案 `.codelk/`，並在專案 `.codelk/manifest.json` 的 `shared` 區塊記下來源名稱／版本／Hash（這就是目前的「訂閱紀錄」）。同步後專案自給自足，shared 移走或離線不影響啟動。
 - **第一次同步**＝接上 shared（即使內容相同、`Written : 0` 也會 `SYNCED` 並填入 manifest 的 `shared` 區塊）。
 - **shared 之後更新**：在母版改 `.codelk/rules/**` 等 → 重新派生 shared → 對每個專案再跑一次本步驟；有變更 `SYNCED` 並自動重建渲染，沒變 `UP-TO-DATE`。多個專案各跑一次即可；一份 shared 對應多個專案複本，目前 manifest 只有單一 `shared` 區塊（不支援多來源）。
-- shared 目前內容很薄（三份規則、空 `roles/`、`skills/`、`mcp.json`），第一次同步主要會看到 `manifest.shared` 被填上；等你往 shared 加規則／技能，專案同步後才看得到新增。
+- shared 目前內容很薄（三份規則、空 `roles/`、`skills/`、`mcp.json`），第一次同步主要會看到 `manifest.shared` 被填上；等你往 shared 加規則／技能，專案同步後才看得到新增。**技能**（`.codelk/skills/<name>/SKILL.md`）同步進專案後，自動重建會在三工具目錄產生指標 stub（`SKILL stubs` 行）；技能更名／刪除也會同步移除舊 stub。
 
 ```powershell
 pwsh -NoProfile -File scripts/sync-shared.ps1 -ProjectDir E:\MyProject -SharedDir E:\Codelk-Shared

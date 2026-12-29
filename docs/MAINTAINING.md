@@ -110,7 +110,7 @@ Remove-Item -LiteralPath dist/_verify -Recurse -Force
 驗收重點：
 
 - 三個 profile 都印 `Audit     : PASS`；派生結果不含 `scripts/export-role.ps1`，`role.json` 無 `profiles`／`rootMaps`。
-- 播種輸出 `Render     : OK`、`Shortcuts  : 5 file(s)`（五支 `start-*.lnk` 存在且被 `git check-ignore` 忽略；`-NoShortcuts` 時為 `Shortcuts  : skipped`）；`.codelk/settings/mcp.json` 為 `{ "mcpServers": {} }`，第一次 `apply-settings` 不應有任何黃色警告。
+- 播種輸出 `Render     : OK`、`Shortcuts  : 5 file(s)`（五支 `start-*.lnk` 存在且被 `git check-ignore` 忽略；`-NoShortcuts` 時為 `Shortcuts  : skipped`）；`.codelk/settings/mcp.json` 為 `{ "mcpServers": {} }`，第一次 `apply-settings` 不應有任何黃色警告；三工具目錄應有 `example-skill/SKILL.md` 指標 stub（`SKILL stubs : UPDATED (1 skill(s), 3 stub(s))`），第二次 `apply-settings` 後全為 `UNCHANGED`。
 - 修改涉及文件連結時，檢查所有指向 `docs/MANUAL.md`、`docs/DERIVATION.md`、`docs/GETTING-STARTED.md` 的相對連結仍正確（Windows 不分大小寫，請以 git 的實際檔名為準）。
 - 若你改了 `docs/framework/USER-GUIDE.md`／`docs/project/USER-GUIDE.md`，請一併確認 `dist/framework/docs/USER-GUIDE.md` 與 `dist/project/docs/USER-GUIDE.md` 的 hoist 結果。
 

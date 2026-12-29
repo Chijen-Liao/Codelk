@@ -88,7 +88,7 @@ Codelk/
 │
 ├── .codelk/                             # 專案本地單一真實來源（SSOT，對應 .claude/ 慣例）
 │   ├── agents/                          # 代理定義（.gitkeep）
-│   ├── skills/                          # 技能（.gitkeep）
+│   ├── skills/                          # 技能（<name>/SKILL.md；唯一真實來源，渲染時以指標 stub 投影至三工具）
 │   ├── commands/                        # 自訂指令（.gitkeep）
 │   ├── rules/                           # 治理規則（每次任務必讀：powershell-standards.md、file-naming.md、git-tag-policy.md）
 │   ├── roles/                           # ★ 角色規範（shared；1.1 audit-rules；.gitkeep）
@@ -98,18 +98,21 @@ Codelk/
 │   │   └── mcp.json                     #   MCP 定義（最小合法 JSON {}）
 │   ├── bin/                             # 【框架所有】框架腳本（framework profile 直接 owns 實體）
 │   │   ├── codelk-common.ps1            #   共用函式庫（鎖、狀態、Hash、原子寫入、會話）
-│   │   ├── apply-settings.ps1           #   渲染 MCP 設定與 AGENTS.md 受控區塊（含鎖與會話檢查）
+│   │   ├── apply-settings.ps1           #   渲染 MCP 設定、AGENTS.md 受控區塊與技能 stub（含鎖與會話檢查）
 │   │   ├── sync-models.ps1              #   更新 .codelk/local/models-cache.json（不寫其他檔）
 │   │   └── new-launcher-shortcuts.ps1   #   生成五支啟動器捷徑（start-*.lnk；本機產物、不入庫）
 │   └── local/                           # 【.gitignore / 本機私密】
 │       └── backup/                      #   同步前備份
 │
 ├── .claude/                             # 【.gitignore】Claude Code 隔離運行殼
-│   └── settings.json                    #   最小合法 JSON {}
+│   ├── settings.json                    #   最小合法 JSON {}
+│   └── skills/<name>/SKILL.md           #   技能指標 stub（由 apply-settings.ps1 產生）
 ├── .codex/                              # 【.gitignore】Codex CLI 隔離運行殼
-│   └── config.toml                      #   本機最小註解佔位（由 apply-settings.ps1 寫入受控區塊）
+│   ├── config.toml                      #   本機最小註解佔位（由 apply-settings.ps1 寫入受控區塊）
+│   └── skills/<name>/SKILL.md           #   技能指標 stub（由 apply-settings.ps1 產生）
 └── .gemini/                             # 【.gitignore】Gemini CLI 隔離運行殼
-    └── settings.json                    #   MCP 設定（最小合法 JSON {}）
+    ├── settings.json                    #   MCP 設定（最小合法 JSON {}）
+    └── skills/<name>/SKILL.md           #   技能指標 stub（由 apply-settings.ps1 產生）
 ```
 
 > 派生時 hoist：`templates/framework/**`、`docs/framework/**`、`templates/project/**`、`docs/project/**` 各自剝離中間資料夾回到目標的 `templates/`／`docs/`；`rootMaps` 落根見 [docs/DERIVATION.md](docs/DERIVATION.md)。
