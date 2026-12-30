@@ -86,6 +86,8 @@ powershell.exe -NoProfile -File .codelk/scripts/lint-ps.ps1
 
 母版不能直接跑業務腳本，驗證方式是「派生到暫存目錄再跑」：
 
+> **在母版機器上驗證 ≠ 在母版根目錄啟動 CLI**：母版根目錄的 `start-*.ps1`、`apply-settings.ps1`、`sync-models.ps1` 會被母版防護（`role = template`）拒絕，這是刻意的；母版維護者要驗證新增的規則／技能，走的是下面「派生 → 播種暫存專案 → 同步 → 渲染檢查」這條路（回灌 shared 資產的驗證也一樣，見「回灌 shared 資產到母版」步驟 3）。母版目錄本身只直接開 agent 讀 `AGENTS.md`／`.codelk/rules/`，不使用隔離啟動器與渲染產物。
+
 ```powershell
 # 1. 派生三個 profile（皆應 Audit : PASS）
 pwsh -NoProfile -File scripts/export-role.ps1 -Role framework -Force
@@ -149,7 +151,7 @@ shared 只有模式 A：**母版 `.codelk/` 是唯一真實來源**，shared 目
 
 1. **在來源專案驗證**：該技能／規則已在專案內跑過 `apply-settings.ps1`（三工具 stub 正常列出並可觸發），內容屬於「跨專案通用」而非領域或專案專屬。
 2. **只複製受管內容到母版**：`.codelk/skills/<name>/`（整個目錄，含附帶檔案）、`.codelk/rules/*.md`、`.codelk/roles/**`（若有）、`.codelk/settings/mcp.json`（合併，不要覆蓋母版既有 server）。**不要**帶入專案的 `AGENTS.md`、`role.json`、`VERSION`、`CHANGELOG.md`、`.claude/.codex/.gemini`。
-3. **母版驗證**：「自我驗證」步驟（派生三個 profile → 播種暫存專案 → 對暫存專案跑一次 `sync-shared.ps1 -SharedDir dist/shared` → 確認 `Render : OK`、`SKILL stubs` 行、`Test-RenderFresh` 為 `Fresh=True`）。
+3. **母版驗證**：不是直接到母版根目錄啟動 CLI（會被母版防護拒絕）；而是跑「自我驗證」步驟（派生三個 profile → 播種暫存專案 → 對暫存專案跑一次 `sync-shared.ps1 -SharedDir dist/shared` → 確認 `Render : OK`、`SKILL stubs` 行、`Test-RenderFresh` 為 `Fresh=True`），確認移植後的技能在真實專案路徑（shared 派生 → 同步 → 渲染）下可用。
 4. **commit 母版**：訊息可註明來源專案與 shared 倉庫的 commit；`CHANGELOG.md` 於 `[Unreleased]` 記一筆。
 5. **散佈**：重新派生 shared（`export-role.ps1 -Role shared`）→ 由 framework 端對每個專案跑 `sync-shared.ps1`；其他專案即取得新能力。
 
