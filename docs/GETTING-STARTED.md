@@ -85,7 +85,7 @@ pwsh -NoProfile -File scripts/export-role.ps1 -Role shared
 pwsh -NoProfile -File dist/framework/scripts/seed-project.ps1 -TargetDir E:\MyProject
 ```
 
-`-FrameworkDir` 不必填，預設就是 `dist/framework`。
+`-FrameworkDir` 不必填，預設就是 `dist/framework`。若已派生 shared（步驟 3），可加 `-SharedDir E:\Codelk\dist\shared`（或你自己的 shared 路徑），播種後立即接上 shared（等同再跑一次 `sync-shared.ps1`，輸出多一行 `Shared     : synced (<shared>)`）。
 
 預期輸出（數字依版本而異）：
 
@@ -98,6 +98,8 @@ Manifest   : .codelk/manifest.json (tx-20261225-ab12)
 Render     : OK
 Shortcuts  : 5 file(s)
 ```
+
+（加 `-SharedDir` 時在 `Render` 與 `Shortcuts` 之間多一行 `Shared     : synced (...)`。）
 
 **驗收**：`E:\MyProject` 有 `start-*.ps1`、`.codelk/bin/`、`.codelk/manifest.json`、`role.json`
 （`"role": "project"`）、`.codelk/local/secrets.env`、`docs/USER-GUIDE.md` 與五支啟動器捷徑

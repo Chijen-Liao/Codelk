@@ -42,6 +42,8 @@
 pwsh -NoProfile -File scripts/seed-project.ps1 -TargetDir E:\MyProject
 ```
 
+若已有 shared 目錄，可加 `-SharedDir <shared>` 播種後立即同步共用資產（輸出多一行 `Shared     : synced (<shared>)`）。
+
 預期輸出（數字依版本而異）：
 
 ```text
@@ -59,6 +61,7 @@ Shortcuts  : 5 file(s)
 **常見卡點**：
 - 目標目錄已存在且非空 → 中止；確定清空重建請加 `-Force`（會先清除唯讀屬性；仍有檔案被程式占用時中止並提示關閉該程式）。
 - `-FrameworkDir` 不必填（預設為本腳本 `scripts/` 的上一層）；只有 framework 放在別處時才指定。
+- `-SharedDir` 不必填；指定時會驗證上游 `role = shared`（不合格在清空目標前中止），並以本 framework 的 `sync-shared.ps1` 同步（寫入 `manifest.shared`、備份、重新渲染）。
 - 播種時會呼叫 `.codelk/bin/new-launcher-shortcuts.ps1 -Quiet` 生成五支 `.lnk`（`start-claude.lnk`、`start-codex.lnk`、`start-gemini.lnk`、`start-vs-code.lnk`、`start-vs-code-isolated.lnk`）；捷徑含絕對路徑、不入庫（`.gitignore` 已忽略 `*.lnk`），搬移目錄或換機器後重跑該腳本重建。不想生成可加 `-NoShortcuts`。捷徑生成失敗只印黃色警告，不影響播種結果。
 - 播種後請依專案內的 `docs/USER-GUIDE.md` 填金鑰並首次啟動。
 

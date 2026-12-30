@@ -256,13 +256,14 @@ Audit     : PASS
 ### 用法
 
 ```powershell
-pwsh -NoProfile -File <framework>\scripts\seed-project.ps1 -TargetDir <path> [-FrameworkDir <path>] [-Force]
+pwsh -NoProfile -File <framework>\scripts\seed-project.ps1 -TargetDir <path> [-FrameworkDir <path>] [-SharedDir <shared>] [-Force]
 ```
 
 | 參數 | 必填 | 說明 |
 |---|---|---|
 | `-TargetDir` | 是 | 目標專案目錄 |
 | `-FrameworkDir` | 否 | framework 倉庫根；預設為本腳本 `scripts/` 的上一層 |
+| `-SharedDir` | 否 | 指定 shared 目錄；播種完成後立即以同一 framework 的 `scripts/sync-shared.ps1` 同步共用資產（寫入 `manifest.shared`、備份、重新渲染）。未指定則略過，之後可再手動執行 `sync-shared.ps1` |
 | `-Force` | 否 | 目標目錄已存在且非空時清空重建（清空前先清除唯讀屬性；仍有檔案被程式占用時中止並提示關閉該程式） |
 | `-NoShortcuts` | 否 | 略過啟動器捷徑（`start-*.lnk`）生成 |
 
@@ -276,6 +277,7 @@ pwsh -NoProfile -File <framework>\scripts\seed-project.ps1 -TargetDir <path> [-F
 6. 生成單一角色的 `role.json`（`"role": "project"`）。
 7. 生成 `.codelk/manifest.json`：`framework` 區塊記錄 8 個受管檔 SHA-256（4 支 `start-*.ps1` + 4 支 `.codelk/bin/*.ps1`）；`shared` 區塊記錄模板建立的共享檔（`.codelk/settings/mcp.json`、`.codelk/rules/file-naming.md`、`.codelk/rules/git-tag-policy.md`、`.codelk/rules/powershell-standards.md`）的 SHA-256，避免首次 `sync-shared` 誤報 `Untracked Collision`。
 8. 取鎖並以 `-LockHeld` 呼叫 `.codelk/bin/apply-settings.ps1` 完成首次渲染（寫入 `AGENTS.md` 受控區塊、三工具 MCP 設定、`render-state.json`）。
+8b. 若指定 `-SharedDir`：先驗證其 `role = shared`（不合格則在清目標前中止），再以同一 framework 的 `scripts/sync-shared.ps1 -ProjectDir <目標> -SharedDir <shared>` 同步（寫入 `manifest.shared`、備份、重新渲染）；成功時輸出多一行 `Shared     : synced (<shared>)`，失敗則中止（exit 1）。
 9. 呼叫 `.codelk/bin/new-launcher-shortcuts.ps1 -Quiet` 生成五支啟動器捷徑（`start-claude.lnk`、`start-codex.lnk`、`start-gemini.lnk`、`start-vs-code.lnk`、`start-vs-code-isolated.lnk`）；`-NoShortcuts` 可略過（輸出 `Shortcuts  : skipped`）。捷徑生成失敗只印黃色警告、不影響播種結果。
 
 ### 輸出範例
@@ -289,6 +291,8 @@ Manifest   : .codelk/manifest.json (tx-20261225-ab12)
 Render     : OK
 Shortcuts  : 5 file(s)
 ```
+
+指定 `-SharedDir` 時在 `Render` 與 `Shortcuts` 之間多一行 `Shared     : synced (<shared>)`；未指定時不印該行。
 
 > 播種後的專案是**獨立目錄**，可自行 `git init`。之後 framework／shared 更新時，由 framework 倉庫的同步器推送（見第 8 節）。
 
@@ -775,7 +779,7 @@ pwsh -NoProfile -File <framework>\scripts\optional\install-global.ps1 -Uninstall
 | 腳本 | 必要參數 | 常用參數 |
 |---|---|---|
 | `scripts/export-role.ps1` | `-Role <framework\|shared\|project>` | `-OutDir`、`-Force` |
-| `scripts/seed-project.ps1` | `-TargetDir` | `-FrameworkDir`、`-Force`、`-NoShortcuts` |
+| `scripts/seed-project.ps1` | `-TargetDir` | `-FrameworkDir`、`-SharedDir`、`-Force`、`-NoShortcuts` |
 | `scripts/sync-framework.ps1` | `-ProjectDir` | `-FrameworkDir`、`-Force`、`-ForceAll` |
 | `scripts/sync-shared.ps1` | `-ProjectDir -SharedDir` | `-SourceName`、`-Force`、`-ForceAll` |
 | `scripts/migrate-v02.ps1` | `-ProjectDir` | `-FrameworkDir` |

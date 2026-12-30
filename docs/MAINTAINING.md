@@ -95,6 +95,7 @@ pwsh -NoProfile -File scripts/export-role.ps1 -Role shared -Force
 pwsh -NoProfile -File scripts/export-role.ps1 -Role project -Force
 
 # 2. 由 framework 播種到暫存目錄（應 Render : OK、Shortcuts : 5 file(s)）
+#    可加 -SharedDir dist/shared 播種後立即接上 shared（等同再跑一次 sync-shared.ps1，輸出多一行 Shared : synced）
 pwsh -NoProfile -File dist/framework/scripts/seed-project.ps1 -TargetDir dist/_verify -Force
 ls dist/_verify/start-*.lnk
 
@@ -112,7 +113,7 @@ Remove-Item -LiteralPath dist/_verify -Recurse -Force
 驗收重點：
 
 - 三個 profile 都印 `Audit     : PASS`；派生結果不含 `scripts/export-role.ps1`，`role.json` 無 `profiles`／`rootMaps`。
-- 播種輸出 `Render     : OK`、`Shortcuts  : 5 file(s)`（五支 `start-*.lnk` 存在且被 `git check-ignore` 忽略；`-NoShortcuts` 時為 `Shortcuts  : skipped`）；`.codelk/settings/mcp.json` 為 `{ "mcpServers": {} }`，第一次 `apply-settings` 不應有任何黃色警告；三工具目錄應有 `example-skill/SKILL.md` 指標 stub（`SKILL stubs : UPDATED (1 skill(s), 3 stub(s))`），第二次 `apply-settings` 後全為 `UNCHANGED`。
+- 播種輸出 `Render     : OK`、`Shortcuts  : 5 file(s)`（五支 `start-*.lnk` 存在且被 `git check-ignore` 忽略；`-NoShortcuts` 時為 `Shortcuts  : skipped`）；指定 `-SharedDir` 時多一行 `Shared     : synced (<shared>)`；`.codelk/settings/mcp.json` 為 `{ "mcpServers": {} }`，第一次 `apply-settings` 不應有任何黃色警告；三工具目錄應有 `example-skill/SKILL.md` 指標 stub（`SKILL stubs : UPDATED (1 skill(s), 3 stub(s))`），第二次 `apply-settings` 後全為 `UNCHANGED`。
 - 修改涉及文件連結時，檢查所有指向 `docs/MANUAL.md`、`docs/DERIVATION.md`、`docs/GETTING-STARTED.md` 的相對連結仍正確（Windows 不分大小寫，請以 git 的實際檔名為準）。
 - 若你改了 `docs/framework/USER-GUIDE.md`／`docs/project/USER-GUIDE.md`，請一併確認 `dist/framework/docs/USER-GUIDE.md` 與 `dist/project/docs/USER-GUIDE.md` 的 hoist 結果。
 
@@ -151,7 +152,7 @@ shared 只有模式 A：**母版 `.codelk/` 是唯一真實來源**，shared 目
 
 1. **在來源專案驗證**：該技能／規則已在專案內跑過 `apply-settings.ps1`（三工具 stub 正常列出並可觸發），內容屬於「跨專案通用」而非領域或專案專屬。
 2. **只複製受管內容到母版**：`.codelk/skills/<name>/`（整個目錄，含附帶檔案）、`.codelk/rules/*.md`、`.codelk/roles/**`（若有）、`.codelk/settings/mcp.json`（合併，不要覆蓋母版既有 server）。**不要**帶入專案的 `AGENTS.md`、`role.json`、`VERSION`、`CHANGELOG.md`、`.claude/.codex/.gemini`。
-3. **母版驗證**：不是直接到母版根目錄啟動 CLI（會被母版防護拒絕）；而是跑「自我驗證」步驟（派生三個 profile → 播種暫存專案 → 對暫存專案跑一次 `sync-shared.ps1 -SharedDir dist/shared` → 確認 `Render : OK`、`SKILL stubs` 行、`Test-RenderFresh` 為 `Fresh=True`），確認移植後的技能在真實專案路徑（shared 派生 → 同步 → 渲染）下可用。
+3. **母版驗證**：不是直接到母版根目錄啟動 CLI（會被母版防護拒絕）；而是跑「自我驗證」步驟（派生三個 profile → 播種暫存專案（可加 `-SharedDir dist/shared` 一步接上 shared，等同播種後立即跑 `sync-shared.ps1`）→ 確認 `Render : OK`、`SKILL stubs` 行、`Test-RenderFresh` 為 `Fresh=True`），確認移植後的技能在真實專案路徑（shared 派生 → 同步 → 渲染）下可用。
 4. **commit 母版**：訊息可註明來源專案與 shared 倉庫的 commit；`CHANGELOG.md` 於 `[Unreleased]` 記一筆。
 5. **散佈**：重新派生 shared（`export-role.ps1 -Role shared`）→ 由 framework 端對每個專案跑 `sync-shared.ps1`；其他專案即取得新能力。
 

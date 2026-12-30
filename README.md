@@ -41,7 +41,7 @@
 pwsh -NoProfile -File scripts/export-role.ps1 -Role framework
 pwsh -NoProfile -File scripts/export-role.ps1 -Role shared
 
-# 2. 由 framework 播種業務專案
+# 2. 由 framework 播種業務專案（已派生 shared 時可加 -SharedDir dist/shared 一步接上）
 pwsh -NoProfile -File dist/framework/scripts/seed-project.ps1 -TargetDir E:\MyProject
 
 # 3. 在 E:\MyProject\.codelk\local\secrets.env 填入金鑰後，於專案根啟動

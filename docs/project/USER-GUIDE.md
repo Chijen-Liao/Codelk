@@ -108,7 +108,7 @@ pwsh -NoProfile -File <framework>\scripts\sync-shared.ps1 -ProjectDir <本專案
 ```
 
 - **shared 是怎麼被「使用」的**：shared 是母版 `.codelk/` 共用資產的派發產物（不是可執行專案、不獨立版控），`sync-shared` 把它的受管資產（`.codelk/rules/**`、`.codelk/roles/**`、`.codelk/skills/**`、`.codelk/settings/mcp.json`）**複製**進本專案的 `.codelk/`，並在 `.codelk/manifest.json` 的 `shared` 區塊記下來源名稱／版本／Hash。之後專案自給自足，shared 目錄移走或離線都不影響啟動。專案若有可共享的技能或規則，由母版維護者手動移植回母版、重新派生 shared 後再同步。
-- **第一次同步**＝接上 shared（即使內容相同、`Written : 0` 也會 `SYNCED` 並填上 manifest）；**之後 shared 更新**＝由 framework 端再跑一次同一條命令（有變更 `SYNCED` 並自動重建 `AGENTS.md` 與三工具設定；沒變 `UP-TO-DATE`）。
+- **第一次同步**＝接上 shared（即使內容相同、`Written : 0` 也會 `SYNCED` 並填上 manifest）；**之後 shared 更新**＝由 framework 端再跑一次同一條命令（有變更 `SYNCED` 並自動重建 `AGENTS.md` 與三工具設定；沒變 `UP-TO-DATE`）。若是新播種的專案，也可以在播種時直接加 `-SharedDir <shared>` 一步接上（等同播種後立即跑一次 `sync-shared`）。
 - 受管檔（`start-*.ps1`、`.codelk/bin/*.ps1`、`.codelk/rules/**` 等）不要手動修改；改了會在下次同步被偵測為 `Local Modified` 衝突，需 `-Force <relPath>` 才能採用上游版。
 - 專案自有檔（`.codelk/rules/domain-rules.md`、`project-rules.md`、`src/` 等）不在 shared 受管清單，同步不會覆蓋或刪除。
 - `sync-shared` 成功後會自動重建渲染；`sync-framework` 更新機制檔後可手動跑一次 `apply-settings.ps1` 或直接啟動（啟動器自動重建）。

@@ -12,11 +12,15 @@
     6. 生成專案的 role.json（單一角色 project）
     7. 生成 .codelk/manifest.json（framework 受管檔；shared 區塊記錄由模板建立的共享檔如 mcp.json、共用規則，避免首次 sync-shared 誤報 Untracked Collision）
     8. 在目標專案取鎖並呼叫 .codelk/bin/apply-settings.ps1 -LockHeld 完成首次渲染
+    8b. 若有指定 -SharedDir：以同一份 framework 的 scripts/sync-shared.ps1 同步共用資產
+        （寫入 manifest.shared、備份、重新渲染；等同播種後立即接上 shared）
     9. 呼叫 .codelk/bin/new-launcher-shortcuts.ps1 生成五支 Windows 捷徑（start-*.lnk；-NoShortcuts 可略過）
 .PARAMETER TargetDir
   目標專案目錄（必填）。
 .PARAMETER FrameworkDir
   framework 倉庫根目錄；預設為本腳本所在目錄（scripts/）的上一層。
+.PARAMETER SharedDir
+  （可選）shared 目錄；播種後立即以 sync-shared.ps1 同步共用資產並記入 manifest.shared。
 .PARAMETER Force
   目標目錄已存在且非空時清空重建。
 .PARAMETER NoShortcuts
@@ -28,6 +32,8 @@ param(
     [string]$TargetDir,
 
     [string]$FrameworkDir = '',
+
+    [string]$SharedDir = '',
 
     [switch]$Force,
 
@@ -185,6 +191,22 @@ try {
         $fwVersion = (Read-Text -Path $fwVersionPath).Trim()
     }
     if ([string]::IsNullOrWhiteSpace($fwVersion)) { $fwVersion = '0.0.0' }
+
+    # ---------------- 1b. 可選 shared 上游驗證（先驗再清目標，避免白清） ----------------
+    $sharedFull = ''
+    if (-not [string]::IsNullOrWhiteSpace($SharedDir)) {
+        $sharedFull = [System.IO.Path]::GetFullPath($SharedDir)
+        $shRolePath = [System.IO.Path]::Combine($sharedFull, 'role.json')
+        if (-not [System.IO.File]::Exists($shRolePath)) {
+            Stop-Seed ("找不到 shared 的 role.json：{0}" -f $shRolePath)
+        }
+        $shRoleDoc = $null
+        try { $shRoleDoc = (Read-Text -Path $shRolePath) | ConvertFrom-Json } catch { Stop-Seed 'shared 的 role.json 無法解析。' }
+        $shRole = [string](Get-Prop -Object $shRoleDoc -Name 'role')
+        if ($shRole -ne 'shared') {
+            Stop-Seed ("-SharedDir 上游必須是 shared 倉庫（role = shared）；目前為 '{0}'。" -f $shRole)
+        }
+    }
 
     # ---------------- 2. 目標目錄檢查 ----------------
     if ([string]::IsNullOrWhiteSpace($TargetDir)) { Stop-Seed '必須指定 -TargetDir。' }
@@ -369,6 +391,20 @@ try {
         }
     }
 
+    # ---------------- 8b. 可選：同步 shared ----------------
+    $sharedSynced = $false
+    if (-not [string]::IsNullOrWhiteSpace($sharedFull)) {
+        $syncSharedPath = [System.IO.Path]::Combine($PSScriptRoot, 'sync-shared.ps1')
+        if (-not [System.IO.File]::Exists($syncSharedPath)) {
+            Stop-Seed ("找不到 sync-shared.ps1：{0}" -f $syncSharedPath)
+        }
+        & $psExe -NoProfile -File $syncSharedPath -ProjectDir $target -SharedDir $sharedFull
+        if ($LASTEXITCODE -ne 0) {
+            Stop-Seed ('sync-shared.ps1 同步 shared 失敗（exit {0}）。' -f $LASTEXITCODE)
+        }
+        $sharedSynced = $true
+    }
+
     # ---------------- 9. 啟動器捷徑（start-*.lnk） ----------------
     $shortcutCount = 0
     if (-not $NoShortcuts) {
@@ -391,6 +427,9 @@ try {
     Write-Output ('Managed    : {0} file(s)' -f $managedFiles.Count)
     Write-Output ('Manifest   : .codelk/manifest.json ({0})' -f $txId)
     Write-Output 'Render     : OK'
+    if ($sharedSynced) {
+        Write-Output ('Shared     : synced ({0})' -f $sharedFull)
+    }
     if ($NoShortcuts) {
         Write-Output 'Shortcuts  : skipped'
     } else {
