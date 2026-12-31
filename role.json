@@ -65,6 +65,8 @@
         ".codelk/rules/**",
         ".codelk/roles/**",
         ".codelk/skills/**",
+        ".codelk/agents/**",
+        ".codelk/commands/**",
         ".codelk/settings/mcp.json"
       ],
       "excludes": [
@@ -80,8 +82,6 @@
         "scripts/",
         "templates/",
         "docs/",
-        ".codelk/agents/",
-        ".codelk/commands/",
         ".codelk/bin/",
         ".codelk/local/",
         ".codelk/docs/",

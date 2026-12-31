@@ -88,9 +88,9 @@ Codelk/
 │       └── tests/test-plan.md.example
 │
 ├── .codelk/                             # 專案本地單一真實來源（SSOT，對應 .claude/ 慣例）
-│   ├── agents/                          # 代理定義（.gitkeep）
+│   ├── agents/                          # 代理定義（<name>.md；渲染時投影至 .claude/.gemini agents 與 .codex/agents/*.toml）
 │   ├── skills/                          # 技能（<name>/SKILL.md；唯一真實來源，渲染時以指標 stub 投影至三工具）
-│   ├── commands/                        # 自訂指令（.gitkeep）
+│   ├── commands/                        # 自訂指令（<name>.md；渲染時投影至 .claude/commands 與 .gemini/commands/*.toml）
 │   ├── rules/                           # 治理規則（每次任務必讀：powershell-standards.md、file-naming.md、git-tag-policy.md）
 │   ├── roles/                           # ★ 角色規範（shared；1.1 audit-rules；.gitkeep）
 │   ├── docs/                            # 給代理按需查閱的長文契約（小寫 kebab-case）
@@ -129,7 +129,7 @@ Codelk/
 | `scripts/{seed-project,sync-framework,sync-shared,migrate-v02}.ps1`、`scripts/optional/` | framework |
 | `templates/framework/`、`docs/framework/`（含 `USER-GUIDE.md`） | framework |
 | `.codelk/bin/**`（`codelk-common.ps1`、`apply-settings.ps1`、`sync-models.ps1`、`new-launcher-shortcuts.ps1`） | framework（實體檔；同步由 `sync-framework.ps1` 維護） |
-| `.codelk/{rules,roles,skills}/**`、`.codelk/settings/mcp.json`、`AGENTS.md`、`CLAUDE.md` | shared（project 亦可用同名目錄）；`AGENTS.md`／`GEMINI.md`／`CLAUDE.md` 與 `.codelk/rules/**` 亦同時屬 framework（改 `.ps1` 時的規則入口） |
+| `.codelk/{rules,roles,skills,agents,commands}/**`、`.codelk/settings/mcp.json`、`AGENTS.md`、`CLAUDE.md` | shared（project 亦可用同名目錄）；`AGENTS.md`／`GEMINI.md`／`CLAUDE.md` 與 `.codelk/rules/**` 亦同時屬 framework（改 `.ps1` 時的規則入口） |
 | `src/`、`tests/`、`scripts/`、`config/`、`assets/`、`docs/project/`（含 `USER-GUIDE.md`）、`plans/`、`data/`、`output/`、`reports/`、`templates/project/`、`.codelk/**`、`.claude/`、`.codex/`、`.gemini/`、`start-*.ps1`、`AGENTS.md`、`GEMINI.md` | project |
 | `scripts/export-role.ps1` | 僅母版（三 profile 均 excludes） |
 | `scripts/maintainer/verify-master.ps1` | 僅母版（三 profile 均 excludes；母版自我驗證腳本） |

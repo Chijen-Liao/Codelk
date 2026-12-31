@@ -154,7 +154,7 @@ pwsh -NoProfile -File <framework>\scripts\sync-shared.ps1 -ProjectDir <project> 
 | profile | 職責 | 主要內容 |
 |---|---|---|
 | `framework` | 純基礎設施、不含治理內容 | `scripts/*.ps1`、`.codelk/bin/*.ps1`、`templates/**`、`docs/USER-GUIDE.md`、`AGENTS.md`、`.codelk/rules/**`（共用代理規範，改 `.ps1` 時的入口） |
-| `shared` | 跨專案共用治理資產（母版派發產物、不獨立版控） | `.codelk/rules/**`、`.codelk/roles/**`、`.codelk/skills/**`、`.codelk/settings/mcp.json`、`AGENTS.md`／`CLAUDE.md`（資產庫說明，`AGENTS.md` 由 `AGENTS-shared.md.example` 落根，非專案規則索引） |
+| `shared` | 跨專案共用治理資產（母版派發產物、不獨立版控） | `.codelk/rules/**`、`.codelk/roles/**`、`.codelk/skills/**`、`.codelk/agents/**`、`.codelk/commands/**`、`.codelk/settings/mcp.json`、`AGENTS.md`／`CLAUDE.md`（資產庫說明，`AGENTS.md` 由 `AGENTS-shared.md.example` 落根，非專案規則索引） |
 | `project` | 完整業務專案（母版快照裁切；僅維護者測試用） | 業務目錄骨架、`start-*.ps1`、`.codelk/**` SSOT、`docs/USER-GUIDE.md`；**沒有** `.codelk/manifest.json`、`.codelk/local/` 與 `.claude/.codex/.gemini` 初始殼（見第 4 節） |
 
 > 開新業務專案請用 framework 的 `seed-project.ps1`（第 4 節），不要用 `export-role.ps1 -Role project`。
@@ -203,7 +203,7 @@ pwsh -NoProfile -File <framework>\scripts\sync-shared.ps1 -ProjectDir <project> 
 
 1. **零明文落盤**：金鑰只存在於 `.codelk/local/secrets.env`；`mcp.json` 與渲染後的三工具設定只保留 `${VAR}` 佔位符（Codex 改寫為 `env_vars = ["VAR"]`），不展開明文。
 2. **鎖與活躍會話**：任何會改寫專案狀態的腳本都先取 `.sync.lock`；渲染／同步／遷移在存在存活 `activeSessions` 時拒絕執行（啟動器會把實際 PID 與行程啟動時間登錄到 `render-state.json`，結束後自行清除）。
-3. **渲染可驗證**：`render-state.json` 記錄 `inputs`（`mcp.json`、`secrets.env`、`.codelk/skills`）與 `managed` 的受控內容雜湊（JSON 工具的 `mcpServers` 以 canonical JSON 計算、Codex 為 `# CODELK:MANAGED` 區塊）以及 `skills`（各工具 stub `SKILL.md` 雜湊）；啟動器每次啟動都比對受控內容，不符就自動重建或拒絕。工具執行期改寫同檔其他欄位（例如 Claude Code 寫入 `firstStartTime`）**不會**被當成過期。
+3. **渲染可驗證**：`render-state.json` 記錄 `inputs`（`mcp.json`、`secrets.env`、`.codelk/skills`、`.codelk/agents`、`.codelk/commands`）與 `managed` 的受控內容雜湊（JSON 工具的 `mcpServers` 以 canonical JSON 計算、Codex 為 `# CODELK:MANAGED` 區塊）以及 `skills`／`agents`／`commands`（技能 stub 與代理、指令投影檔雜湊）；啟動器每次啟動都比對受控內容，不符就自動重建或拒絕。工具執行期改寫同檔其他欄位（例如 Claude Code 寫入 `firstStartTime`）**不會**被當成過期。
 
 ---
 
@@ -493,11 +493,13 @@ pwsh -NoProfile -File .codelk/bin/apply-settings.ps1 [-RefreshRulesOnly]
 - `mcp.json` 無法解析時報錯中止，不覆寫任何工具設定；工具設定 JSON 無法解析時拒絕覆寫該檔。
 - **容錯 JSON 解析（ConvertFrom-CodelkJson）**：工具執行期可能寫出僅大小寫不同的重複鍵（例如 Claude Code 的 `.claude/.claude.json` 的 `projects` 同時出現 `"E:/MyProject"` 與 `"e:/MyProject"`），PowerShell 內建 `ConvertFrom-Json` 在 5.1 與 7 都會以重複鍵例外中止。渲染器與 `Test-RenderFresh` 改用 `codelk-common.ps1` 的 `ConvertFrom-CodelkJson`（自製遞迴下墜解析器，回傳大小寫敏感 `OrderedDictionary`；需 PS 5.1+，不依賴 `-AsHashtable`），可解析並原樣保留這類重複鍵。
 - **Codex 受控區塊內的外來表**：Codex CLI 啟動後會把自己的 `[tui]` 表寫進 `.codex/config.toml`，而 toml_edit 會把它插在 `# CODELK:MANAGED:END` 之前（即受控區塊內）。驗校（`Test-RenderFresh`）改用 `codelk-common.ps1` 的 `Split-CodexManagedBlock` 只取渲染器擁有的區段（`[model_providers.codelk]`、`[projects."<root>"]`、`[mcp_servers.*]`）計算雜湊，外來表不算受控內容變更；重寫時把外來表搬出受控區塊之外保留（若區塊外已有同名表頭則不重複附加）。
-- 更新 `render-state.json` 的 `render`：`rendererVersion`（目前 `1.1.5`）、`root`、`inputHash`、`inputs`、`outputs`、`managed`、`skills`；`managed` 為受控內容雜湊（JSON 的 `mcpServers` 以與 PowerShell 版本無關的 canonical JSON 計算；`.gemini/settings.json` 與 `.claude/settings.json` 以 `mcpServers`＋模型定義／`modelPicker` 計；Codex 為 `# CODELK:MANAGED:TOP:START/END` 區塊 + `# CODELK:MANAGED:START/END` 區塊；`.codex/models.codelk.json` 為整檔 SHA-256）。`inputs` 記 `.codelk/settings/mcp.json`、`.codelk/local/secrets.env`（存在時）、`.codelk/skills`（技能清單與 `SKILL.md` 內容雜湊）、`.codelk/settings/models.override.json`（存在時）與 `.codelk/local/models-cache.json`（存在時）；任一變動都會讓 `inputHash` 改變而觸發重建。`skills` 記錄本渲染器產生的各工具 skill stub 相對路徑 → 內容雜湊（`Test-RenderFresh` 依此驗校 stub 是否被改動或遺失）。
+- 更新 `render-state.json` 的 `render`：`rendererVersion`（目前 `1.1.6`）、`root`、`inputHash`、`inputs`、`outputs`、`managed`、`skills`、`agents`、`commands`；`managed` 為受控內容雜湊（JSON 的 `mcpServers` 以與 PowerShell 版本無關的 canonical JSON 計算；`.gemini/settings.json` 與 `.claude/settings.json` 以 `mcpServers`＋模型定義／`modelPicker` 計；Codex 為 `# CODELK:MANAGED:TOP:START/END` 區塊 + `# CODELK:MANAGED:START/END` 區塊；`.codex/models.codelk.json` 為整檔 SHA-256）。`inputs` 記 `.codelk/settings/mcp.json`、`.codelk/local/secrets.env`（存在時）、`.codelk/skills`、`.codelk/agents`、`.codelk/commands`（各自清單與內容雜湊）、`.codelk/settings/models.override.json`（存在時）與 `.codelk/local/models-cache.json`（存在時）；任一變動都會讓 `inputHash` 改變而觸發重建。`skills`、`agents`、`commands` 分別記錄本渲染器產生的技能 stub、代理與指令投影檔相對路徑 → 內容雜湊（`Test-RenderFresh` 依此驗校是否被改動或遺失）。
 - **技能投影（stub SKILL.md）**：`.codelk/skills/<name>/SKILL.md` 是技能唯一真實來源；`apply-settings.ps1` 在 `.claude/skills/<name>/SKILL.md`、`.codex/skills/<name>/SKILL.md`、`.gemini/skills/<name>/SKILL.md` 產生**指標 stub**（只帶 `name`／`description` frontmatter、`<!-- CODELK:SKILL-STUB:auto -->` 標記與「執行前先讀 `.codelk/skills/<name>/SKILL.md`」指示），讓三工具都能列出技能，但不複製正文與附帶檔案（兩段式載入：工具先讀 stub 的 frontmatter 觸發，代理再讀 `.codelk/skills/<name>/SKILL.md`，因此需要 Read 權限）。輸出多一行 `SKILL stubs : <UPDATED|UNCHANGED> (<N> skill(s), <M> stub(s))`。
   - 工具目錄中**非 Codelk 產生**（無 `<!-- CODELK:SKILL-STUB:auto -->` 標記）的同名 `SKILL.md` 不覆寫、不記錄、不刪除，只印黃色警告。
   - 技能更名／刪除後，舊 stub（須含標記）與其空技能目錄會被移除；工具自帶的目錄（例如 `.codex/skills/.system`）不受影響。
-  - `Test-RenderFresh` 偵測 stub 被改（`skill stub changed: <rel>`）、被刪（`skill stub missing: <rel>`）或輸入變動（`render input changed (mcp.json / secrets.env / skills / models)`）後觸發重建。
+  - `Test-RenderFresh` 偵測 stub 被改（`skill stub changed: <rel>`）、被刪（`skill stub missing: <rel>`）或輸入變動（`render input changed (mcp.json / secrets.env / skills / agents / commands / models)`）後觸發重建。
+- **代理與指令投影**：`.codelk/agents/<name>.md`（YAML frontmatter：`name`、`description`、選用 `tools`／`model` 等與正文）投影為 `.claude/agents/<name>.md`、`.gemini/agents/<name>.md`（frontmatter ＋ body）與 `.codex/agents/<name>.toml`（`name`／`description`／`developer_instructions`；Codex 0.178 的 custom agent 格式）；`.codelk/commands/<name>.md`（`description` 與正文，正文以 `$ARGUMENTS` 取參）投影為 `.claude/commands/<name>.md`（`$ARGUMENTS` 原樣）與 `.gemini/commands/<name>.toml`（`description`／`prompt`，`$ARGUMENTS` 轉 `{{args}}`；無佔位符時自動在結尾附加 `{{args}}`）。Codex 0.178 沒有專案自訂指令檔，故不投影 commands。子目錄以 `:` 為命名空間（`commands/git/commit.md` → `git:commit`）。輸出多一行 `AGENTS/CMDS : <UPDATED|UNCHANGED> (<N> agent(s), <M> command(s); <K> file(s))`；每份投影頂端帶 `<!-- CODELK:AGENT:auto -->`／`<!-- CODELK:COMMAND:auto -->`（Codex 為 `# CODELK:AGENT:auto`／`# CODELK:COMMAND:auto`）標記，非 Codelk 產生的同名檔不覆寫只警告，來源移除後含標記者會刪除並清空目錄。`Test-RenderFresh` 會回報 `agent|command projection missing: <rel>`／`changed: <rel>`。
+  - **與 skills 的 stub 不同，agents／commands 採「內容投影」（複製完整內容）**：skills 維持指標 stub（frontmatter 讓工具列出、代理再按需讀 `.codelk/skills/<name>/SKILL.md`，並保留 `scripts/`／`examples/` 等以來源目錄為 base 的附帶檔案）；agents 在子代理啟動時就需要完整系統提示詞（stub 會多一次 Read，且需要 Read 權限，對只給 `Bash` 等工具的 agent 會失效），commands 的 `$ARGUMENTS`／`{{args}}` 必須由工具端解析（stub 看不到模板就無法展開參數），Codex 的 agent TOML 也沒有 file include 或變數機制。兩者都是單一檔案、內容小、工具不會在執行期改寫，因此複製成本低且可由 `Test-RenderFresh` 驗校。
 - **只比較受控內容**：工具設定檔的 `mcpServers`／Codex 受控區塊與上次相同時回報 `UNCHANGED`，不重寫整個檔案（保留工具執行期寫入的其他欄位與排版）。即使 `mcp.json` 為 `{ "mcpServers": {} }`，也會建立含 `"mcpServers": {}` 的設定檔（`CREATED`），讓後續驗校有檔可查。
 
 ### 輸出範例
@@ -510,6 +512,7 @@ MCP .claude/.claude.json   : UPDATED
 MCP .gemini/settings.json  : CREATED
 MCP .codex/config.toml     : UPDATED
 SKILL stubs : UPDATED (1 skill(s), 3 stub(s))
+AGENTS/CMDS : UPDATED (1 agent(s), 1 command(s); 5 file(s))
 MODELS      : UPDATED (claude=2/manual, codex=2/cache, gemini=3/default)
 rulesIndex  : UPDATED (sha256:ae6a7acf...)
 render      : UPDATED (sha256:3da06162...)
@@ -537,18 +540,18 @@ Mode        : full
 
 ### shared 生態：專案如何「使用」shared（實體複製模型）
 
-- **母版是唯一真實來源**：shared 的內容（`.codelk/rules/**`、`.codelk/roles/**`、`.codelk/skills/**`、`.codelk/settings/mcp.json`）只在母版維護；**不要**把派生出的 shared 目錄當成長期獨立倉庫 `git init` 後直接改（避免母版與 shared 兩邊各自漂移）。
+- **母版是唯一真實來源**：shared 的內容（`.codelk/rules/**`、`.codelk/roles/**`、`.codelk/skills/**`、`.codelk/agents/**`、`.codelk/commands/**`、`.codelk/settings/mcp.json`）只在母版維護；**不要**把派生出的 shared 目錄當成長期獨立倉庫 `git init` 後直接改（避免母版與 shared 兩邊各自漂移）。
 - **shared 是派發產物，不是獨立版控的角色**：每次用 `export-role.ps1 -Role shared` 從母版重新派生即可（輸出到 `dist/shared` 或固定目錄如 `E:\Codelk-Shared` 都行；內容變了直接重新派生覆蓋）。shared 的版號／變更紀錄與母版共用，不另外維護。
 - **複製，不是連線**：`sync-shared.ps1` 把 shared 的受管資產**複製**進專案自己的 `.codelk/`，並把來源寫入專案 `.codelk/manifest.json` 的 `shared` 區塊（`name`／`source`／`version`／`hashes`）；之後專案自給自足，shared 目錄移走或離線都不影響專案啟動（v9 的「實體 Vendoring／自包含運行」）。
 - **shared 目錄本身不是可執行專案**：沒有 `start-*.ps1`、`.claude/.codex/.gemini` 運行殼、`.codelk/local/` 與 `manifest.json`；它只當 `sync-shared.ps1 -SharedDir` 的上游，且有自己一份 `AGENTS.md`／`README.md` 說明用途（`templates/framework/AGENTS-shared.md.example`／`README-shared.md.example` 落根）。
 - **第一次 `sync-shared`＝訂閱**：目前沒有獨立的「訂閱設定檔」；成功的第一次同步後，`.codelk/manifest.json` 的 `shared` 區塊就是訂閱紀錄（專案端可用 `name`、`version`、`hashes` 判斷來源與版本）。即使內容與既有檔相同（`Written : 0`），仍會 `SYNCED` 並填入該區塊。
 - **更新生命週期（母版 → 專案）**：
-  1. 母版新增／修改共用資產（`.codelk/rules/**`、`.codelk/skills/**`、`.codelk/roles/**`、`.codelk/settings/mcp.json`），commit 到母版。
+  1. 母版新增／修改共用資產（`.codelk/rules/**`、`.codelk/skills/**`、`.codelk/agents/**`、`.codelk/commands/**`、`.codelk/roles/**`、`.codelk/settings/mcp.json`），commit 到母版。
   2. 重新派生 shared：`pwsh -NoProfile -File scripts/export-role.ps1 -Role shared`（如需固定路徑可加 `-OutDir E:\Codelk-Shared -Force`；它只是最新派生物，不需版控）。
   3. 由 framework 端對每個已接上 shared 的專案執行 `sync-shared.ps1 -ProjectDir <專案> -SharedDir <shared>`；有變更 → `SYNCED` 並自動重建渲染（`Render : OK`）；無變更 → `UP-TO-DATE`。
   4. 專案自身持續開發（`git commit`）不影響 shared 同步；同步只碰 shared 受管檔，專案自有的 `domain-rules.md`、`project-rules.md`、`src/` 等不受影響。
 - **回灌（專案 → 母版，手動移植）**：專案在 `.codelk/skills/<name>/` 寫出可跨專案共享的技能或規則後，由**母版維護者手動移植**回母版 `.codelk/`，再驗證、commit、重新派生 shared，其他專案下次 `sync-shared` 即取得新能力。沒有自動回灌腳本；步驟見 [docs/MAINTAINING.md](MAINTAINING.md)「回灌 shared 資產到母版」。
-  - 只移植受管內容（`.codelk/rules/**`、`.codelk/roles/**`、`.codelk/skills/**`（整個技能目錄含附帶檔案）、`.codelk/settings/mcp.json`），**不要**帶入專案的 `AGENTS.md`、`role.json`、`VERSION`、`CHANGELOG.md`。
+  - 只移植受管內容（`.codelk/rules/**`、`.codelk/roles/**`、`.codelk/skills/**`（整個技能目錄含附帶檔案）、`.codelk/agents/**`、`.codelk/commands/**`、`.codelk/settings/mcp.json`），**不要**帶入專案的 `AGENTS.md`、`role.json`、`VERSION`、`CHANGELOG.md`。
   - 同名衝突：若專案自行建了與母版同名的技能／規則但內容不同，下一次 `sync-shared` 會報 `Untracked Collision`（需 `-Force <relPath>` 或先合併）；回灌時盡量沿用專案內的目錄名與路徑，且只回灌「跨專案通用」者，領域專屬技能留在專案。
 - **多專案**：一份 shared 上游、每個專案各自複製一份；每個專案各跑一次 `sync-shared.ps1`。目前 `manifest.json` 只有單一 `shared` 區塊，不支援多個 shared 來源（要合併成一個 shared 倉庫）。
 - **版本號**：shared 的 `VERSION`／`CHANGELOG.md` 與母版共用（`role.json` 的 shared owns 含兩者）；內容變了但版號相同時，`sync-shared` 仍會因 Hash 不同而 `SYNCED`。發版時依 `.codelk/rules/git-tag-policy.md` 更新 `VERSION` 與 `CHANGELOG.md`。
@@ -585,7 +588,7 @@ pwsh -NoProfile -File <framework>\scripts\sync-framework.ps1 -ProjectDir <projec
 pwsh -NoProfile -File <framework>\scripts\sync-shared.ps1 -ProjectDir <project> -SharedDir <shared> [-SourceName <name>] [-Force <relPath[]>] [-ForceAll]
 ```
 
-- **受管範圍（檔案級白名單）**：`.codelk/rules/**`、`.codelk/roles/**`、`.codelk/skills/**`、`.codelk/settings/mcp.json`（自動排除 `.gitkeep`）。
+- **受管範圍（檔案級白名單）**：`.codelk/rules/**`、`.codelk/roles/**`、`.codelk/skills/**`、`.codelk/agents/**`、`.codelk/commands/**`、`.codelk/settings/mcp.json`（自動排除 `.gitkeep`）。
 - 由 framework 模板建立、且屬 shared 白名單的檔案（`.codelk/settings/mcp.json`、`.codelk/rules/file-naming.md`、`.codelk/rules/git-tag-policy.md`、`.codelk/rules/powershell-standards.md`）在 `seed-project` 時已記入 `manifest.shared.hashes`；`sync-shared` 首次執行時若內容相同會直接 adopt 更新，不會誤報 `Untracked Collision`。
 - **不干擾專案自有資產**：只比對「上游清單 ∪ `manifest.shared.hashes`」，**不掃描**白名單外的檔案；專案自有的 `.codelk/rules/*.md`、`.codelk/skills/*` 不會被刪或覆蓋。
 - 不觸碰 shared 自身的 `CLAUDE.md`、`AGENTS.md`、`VERSION`、`role.json`、`LICENSE`、`CHANGELOG.md`、`.gitattributes`。

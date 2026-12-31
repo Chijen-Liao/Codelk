@@ -23,7 +23,7 @@ $script:Root = $PSScriptRoot
 $script:LockPath = ''
 $script:AcquiredLock = $false
 $script:ExitCode = 0
-$script:RendererVersion = '1.1.5'
+$script:RendererVersion = '1.1.6'
 $script:ManagedStart = '<!-- CODELK:MANAGED:START -->'
 $script:ManagedEnd = '<!-- CODELK:MANAGED:END -->'
 

@@ -4,7 +4,7 @@
   Codelk 通道 2：共用資產同步器（shared → project）。
 .DESCRIPTION
   從 shared 倉庫同步共用治理資產至目標專案：
-    - 受管範圍（檔案級白名單）：.codelk/rules/**、.codelk/roles/**、.codelk/skills/**、.codelk/settings/mcp.json
+    - 受管範圍（檔案級白名單）：.codelk/rules/**、.codelk/roles/**、.codelk/skills/**、.codelk/agents/**、.codelk/commands/**、.codelk/settings/mcp.json
       （自動排除 .gitkeep；不觸碰 shared 自身的 CLAUDE.md、VERSION、role.json、LICENSE、CHANGELOG.md、.gitattributes）
     - 不干擾專案自有資產：僅比對「上游清單 ∪ manifest.shared.hashes」，不掃描名單外的檔案
     - 與通道 1 相同：取鎖、活躍會話檢查、無變更短路、全量衝突預檢、備份滾動（保留 5 次）、原子替換
@@ -102,7 +102,7 @@ function Get-AllFilesRelative {
 function Get-UpstreamSharedFiles {
     param([string]$SharedRoot)
     $map = New-Object 'System.Collections.Generic.Dictionary[string,string]' ([System.StringComparer]::OrdinalIgnoreCase)
-    $subDirs = @('.codelk/rules', '.codelk/roles', '.codelk/skills')
+    $subDirs = @('.codelk/rules', '.codelk/roles', '.codelk/skills', '.codelk/agents', '.codelk/commands')
     foreach ($sd in $subDirs) {
         $absDir = Join-RelPath -Base $SharedRoot -Rel $sd
         if (-not [System.IO.Directory]::Exists($absDir)) { continue }

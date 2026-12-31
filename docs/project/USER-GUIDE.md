@@ -53,7 +53,7 @@ pwsh -NoProfile -File start-vs-code.ps1
 `pwsh -NoProfile -File start-vs-code.ps1 -IsolatedProfile`（或 `-UserDataDir <dir>` 自訂目錄），
 或雙擊 `start-vs-code-isolated.lnk`。
 
-**預期**：`apply-settings.ps1` 印出 `AGENTS.md`、三工具 `MCP`、`SKILL stubs`、`MODELS`、`rulesIndex`、`render` 行與
+**預期**：`apply-settings.ps1` 印出 `AGENTS.md`、三工具 `MCP`、`SKILL stubs`、`AGENTS/CMDS`、`MODELS`、`rulesIndex`、`render` 行與
 `Mode        : full`；一次性驗證指令回覆 `OK` 且退出碼 0。結束後 `.codelk/local/render-state.json` 的
 `activeSessions` 應為 `[]`。
 
@@ -76,6 +76,7 @@ pwsh -NoProfile -File start-vs-code.ps1
   - `${VAR}` 佔位符原樣保留，缺值只印黃色警告、不中止、不寫明文。
   - 剛播種的範本 `mcp.json` 是 `{ "mcpServers": {} }`（無 MCP）；需要時再把 Server 定義加進去：`mcpServers` 下每個具名 server 需有 `command` 或 `url`（例如 `{ "command": "npx", "args": ["-y", "<套件>"], "env": { "API_KEY": "${EXAMPLE_API_KEY}" } }` 或 `{ "url": "https://..." }`）；只有值「整串」為 `${VAR}` 的 `env` 項會轉成 Codex 的 `env_vars`。
 - **技能**：把技能放在 `.codelk/skills/<name>/SKILL.md`（唯一真實來源，附帶檔案也放同一目錄）。渲染時會在 `.claude/skills/<name>/SKILL.md`、`.codex/skills/<name>/SKILL.md`、`.gemini/skills/<name>/SKILL.md` 產生**指標 stub**：只帶 `name`／`description` frontmatter 與「執行前先讀 `.codelk/skills/<name>/SKILL.md`」指示，讓 Claude Code／Codex／Gemini 都能列出技能；正文與附帶檔案不複製，由代理按需讀取（需要 Read 權限）。工具目錄中非 Codelk 產生的同名 `SKILL.md` 會保留並警告；不要手改 stub（會被驗校為 `skill stub changed` 並由 `apply-settings.ps1` 重建）。
+- **代理與指令**：`.codelk/agents/<name>.md`（frontmatter：`name`、`description`，選用 `tools` 等與正文）渲染為 `.claude/agents/<name>.md`、`.gemini/agents/<name>.md` 與 `.codex/agents/<name>.toml`（Codex 的 `name`／`description`／`developer_instructions`）；`.codelk/commands/<name>.md`（frontmatter `description`，正文用 `$ARGUMENTS`）渲染為 `.claude/commands/<name>.md` 與 `.gemini/commands/<name>.toml`（`$ARGUMENTS` 轉為 `{{args}}`）。子目錄以 `:` 命名空間（`git/commit.md` → `git:commit`）。輸出多一行 `AGENTS/CMDS`；工具目錄中非 Codelk 產生的同名檔不覆寫只警告；來源檔刪除後含 `CODELK:AGENT:auto`／`CODELK:COMMAND:auto` 標記的投影會自動移除。Codex CLI 0.178 沒有專案自訂指令檔，所以 commands 不投影到 `.codex/`。
 
 - **模型選單（`/model`）**：`apply-settings.ps1` 依優先序 `models.override.json` 的 `lists.<tool>`（手寫）→ `models-cache.json`（`auto=true` 時過濾家族）→ `models.<tool>` → `secrets.env` 的預設模型，寫入：
   - `.claude/settings.json` → `modelPicker`（`replaceBuiltInOptions`、`options`）
@@ -107,7 +108,7 @@ pwsh -NoProfile -File <framework>\scripts\sync-framework.ps1 -ProjectDir <本專
 pwsh -NoProfile -File <framework>\scripts\sync-shared.ps1 -ProjectDir <本專案> -SharedDir <shared>
 ```
 
-- **shared 是怎麼被「使用」的**：shared 是母版 `.codelk/` 共用資產的派發產物（不是可執行專案、不獨立版控），`sync-shared` 把它的受管資產（`.codelk/rules/**`、`.codelk/roles/**`、`.codelk/skills/**`、`.codelk/settings/mcp.json`）**複製**進本專案的 `.codelk/`，並在 `.codelk/manifest.json` 的 `shared` 區塊記下來源名稱／版本／Hash。之後專案自給自足，shared 目錄移走或離線都不影響啟動。專案若有可共享的技能或規則，由母版維護者手動移植回母版、重新派生 shared 後再同步。
+- **shared 是怎麼被「使用」的**：shared 是母版 `.codelk/` 共用資產的派發產物（不是可執行專案、不獨立版控），`sync-shared` 把它的受管資產（`.codelk/rules/**`、`.codelk/roles/**`、`.codelk/skills/**`、`.codelk/agents/**`、`.codelk/commands/**`、`.codelk/settings/mcp.json`）**複製**進本專案的 `.codelk/`，並在 `.codelk/manifest.json` 的 `shared` 區塊記下來源名稱／版本／Hash。之後專案自給自足，shared 目錄移走或離線都不影響啟動。專案若有可共享的技能或規則，由母版維護者手動移植回母版、重新派生 shared 後再同步。
 - **第一次同步**＝接上 shared（即使內容相同、`Written : 0` 也會 `SYNCED` 並填上 manifest）；**之後 shared 更新**＝由 framework 端再跑一次同一條命令（有變更 `SYNCED` 並自動重建 `AGENTS.md` 與三工具設定；沒變 `UP-TO-DATE`）。若是新播種的專案，也可以在播種時直接加 `-SharedDir <shared>` 一步接上（等同播種後立即跑一次 `sync-shared`）。
 - 受管檔（`start-*.ps1`、`.codelk/bin/*.ps1`、`.codelk/rules/**` 等）不要手動修改；改了會在下次同步被偵測為 `Local Modified` 衝突，需 `-Force <relPath>` 才能採用上游版。
 - 專案自有檔（`.codelk/rules/domain-rules.md`、`project-rules.md`、`src/` 等）不在 shared 受管清單，同步不會覆蓋或刪除。
@@ -144,6 +145,7 @@ pwsh -NoProfile -File <framework>\scripts\sync-shared.ps1 -ProjectDir <本專案
 | `渲染產物已變更（...），但尚有活躍會話` | 先結束既有工具會話再啟動，或手動跑 `apply-settings.ps1` |
 | `渲染重建後驗校仍失敗` | 手動跑 `apply-settings.ps1` 看錯誤；多半是 `mcp.json` 或工具設定 JSON 有誤 |
 | `skill stub changed`／`skill stub missing` | `.claude/skills`、`.codex/skills`、`.gemini/skills` 的指標 stub 被改或刪；重跑 `apply-settings.ps1`（或直接啟動器）重建，不要手改 stub |
+| `agent projection changed`／`command projection changed`（或 `missing`） | `.claude/agents`、`.gemini/agents`、`.codex/agents`、`.claude/commands`、`.gemini/commands` 的投影檔被改或刪；重跑 `apply-settings.ps1` 重建，不要手改投影檔（修改 `.codelk/agents`／`.codelk/commands` 來源檔） |
 | Codex CLI 報 `host executable was not found`（`codex-code-mode-host.exe`）／`codex-windows-sandbox-setup.exe ... program not found` | `codex.exe` 缺少同包附屬執行檔（常見於只複製單一 `codex.exe`）；改用 npm `@openai/codex` 完整目錄，或把同包 `codex-code-mode-host.exe`、`codex-windows-sandbox-setup.exe` 複製到 `codex.exe` 旁 |
 | Codex CLI 報 `CreateProcessWithLogonW failed: 1385` | 全域 `[windows] sandbox = "elevated"` 被 Windows 帳號政策擋下；在 `.codex/config.toml` 或 `-c` 改 `windows.sandbox="unelevated"` |
 | `找不到 CLI 指令：<tool>` | 把對應 CLI 加入 PATH |

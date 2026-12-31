@@ -61,7 +61,7 @@ pwsh -NoProfile -File start-claude.ps1
 > 直接派生出的 project 沒有 `manifest.json` 與 `.codelk/local/`，不能同步也不能直接啟動。
 > 該 profile 僅供母版維護者驗證／測試；兩者對照見 [docs/GETTING-STARTED.md](docs/GETTING-STARTED.md) 末節。
 
-**shared 生態怎麼用**：shared 不是獨立版控的倉庫，而是母版 `.codelk/` 共用資產（規則、角色、技能、`mcp.json`）的**派發產物**——每次改母版後 `export-role.ps1 -Role shared` 重新派生（輸出到 `dist/shared` 或固定目錄覆蓋即可，不需 `git init`）。專案不是「連線」到 shared，而是由 framework 端執行 `sync-shared.ps1 -ProjectDir <專案> -SharedDir <shared>` 把受管資產（`.codelk/rules/**`、`.codelk/roles/**`、`.codelk/skills/**`、`.codelk/settings/mcp.json`）**複製**進專案 `.codelk/`，並在專案 `.codelk/manifest.json` 的 `shared` 區塊記下來源／版本／Hash（第一次同步＝接上；之後重新派生 shared 再跑同一條命令即可，其他專案各自跑一次即取得新能力）。專案若有可共享的技能或規則，由母版維護者**手動移植**回母版、驗證、commit，再重新派生 shared（沒有自動回灌腳本）。詳細生命週期見 [docs/MANUAL.md](docs/MANUAL.md) 第 8 節與 [docs/GETTING-STARTED.md](docs/GETTING-STARTED.md) 步驟 3、7。
+**shared 生態怎麼用**：shared 不是獨立版控的倉庫，而是母版 `.codelk/` 共用資產（規則、角色、技能、`mcp.json`）的**派發產物**——每次改母版後 `export-role.ps1 -Role shared` 重新派生（輸出到 `dist/shared` 或固定目錄覆蓋即可，不需 `git init`）。專案不是「連線」到 shared，而是由 framework 端執行 `sync-shared.ps1 -ProjectDir <專案> -SharedDir <shared>` 把受管資產（`.codelk/rules/**`、`.codelk/roles/**`、`.codelk/skills/**`、`.codelk/agents/**`、`.codelk/commands/**`、`.codelk/settings/mcp.json`）**複製**進專案 `.codelk/`，並在專案 `.codelk/manifest.json` 的 `shared` 區塊記下來源／版本／Hash（第一次同步＝接上；之後重新派生 shared 再跑同一條命令即可，其他專案各自跑一次即取得新能力）。專案若有可共享的技能或規則，由母版維護者**手動移植**回母版、驗證、commit，再重新派生 shared（沒有自動回灌腳本）。詳細生命週期見 [docs/MANUAL.md](docs/MANUAL.md) 第 8 節與 [docs/GETTING-STARTED.md](docs/GETTING-STARTED.md) 步驟 3、7。
 
 派生規則與限制見 [docs/DERIVATION.md](docs/DERIVATION.md)；`role == "template"` 時 `seed-project.ps1`／`sync-*.ps1` 拒絕執行，只允許派生。
 

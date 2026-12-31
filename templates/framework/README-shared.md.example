@@ -15,6 +15,8 @@
 | `.codelk/rules/**` | 跨專案共用規則（每次任務必讀） |
 | `.codelk/roles/**` | 角色規範（預留） |
 | `.codelk/skills/**` | 共用技能 |
+| `.codelk/agents/**` | 共用代理定義（渲染到三工具 agents 目錄） |
+| `.codelk/commands/**` | 共用自訂指令（渲染到 Claude／Gemini 的 commands 目錄） |
 | `.codelk/settings/mcp.json` | 工具中立 MCP 定義（`${VAR}` 佔位符） |
 | `AGENTS.md`／`CLAUDE.md` | 代理入口與薄包覆（說明本倉庫用途與受管範圍） |
 | `role.json`、`VERSION`、`CHANGELOG.md`、`LICENSE`、`.gitattributes` | 身分、版本與變更紀錄（僅本倉庫，不同步到專案） |

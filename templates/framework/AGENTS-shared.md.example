@@ -13,6 +13,8 @@
 - `.codelk/rules/**`：跨專案共用、每次任務必讀的規則（例如 `file-naming.md`、`git-tag-policy.md`、`powershell-standards.md`）
 - `.codelk/roles/**`：角色規範（預留，不列入 `AGENTS.md` 預設索引）
 - `.codelk/skills/**`：共用技能
+- `.codelk/agents/**`：共用代理定義（渲染到三工具 agents 目錄）
+- `.codelk/commands/**`：共用自訂指令（渲染到 Claude／Gemini 的 commands 目錄）
 - `.codelk/settings/mcp.json`：工具中立的 MCP 定義（`${VAR}` 佔位符）
 
 不屬於受管範圍、不會被同步的：`role.json`、`README.md`、`CLAUDE.md`、`VERSION`、`LICENSE`、`CHANGELOG.md`、`.gitattributes`、`.gitignore`。

@@ -75,7 +75,7 @@ shared 是母版的**共用資產派發產物**（對應 v9 的 Codelk-Ecosystem
 pwsh -NoProfile -File scripts/export-role.ps1 -Role shared
 ```
 
-**專案如何「使用」shared（複製，不是連線）**：`sync-shared.ps1` 把 shared 的受管資產（`.codelk/rules/**`、`.codelk/roles/**`、`.codelk/skills/**`、`.codelk/settings/mcp.json`）**複製**到專案自己的 `.codelk/`，並把來源名稱／版本／Hash 寫入專案的 `.codelk/manifest.json` 的 `shared` 區塊。同步完成後專案自給自足，shared 目錄移走或離線都不影響專案啟動。
+**專案如何「使用」shared（複製，不是連線）**：`sync-shared.ps1` 把 shared 的受管資產（`.codelk/rules/**`、`.codelk/roles/**`、`.codelk/skills/**`、`.codelk/agents/**`、`.codelk/commands/**`、`.codelk/settings/mcp.json`）**複製**到專案自己的 `.codelk/`，並把來源名稱／版本／Hash 寫入專案的 `.codelk/manifest.json` 的 `shared` 區塊。同步完成後專案自給自足，shared 目錄移走或離線都不影響專案啟動。
 
 不派生 shared 也能起步：播種出的專案會自帶三份共用規則與空的 `mcp.json`；之後要接上 shared 見步驟 7「接 shared／接收 shared 更新」。
 
@@ -138,7 +138,7 @@ Shortcuts  : 5 file(s)
 pwsh -NoProfile -File .codelk/bin/apply-settings.ps1
 ```
 
-確認 `AGENTS.md`、三工具 `MCP`、`SKILL stubs`、`MODELS`、`rulesIndex`、`render` 都是 `UNCHANGED`（剛播種完應如此）且最後一行是 `Mode        : full` 後，再啟動工具。**日常啟動**是不帶參數的互動式工作階段（或直接雙擊專案根目錄的 `start-*.lnk` 捷徑，不必開 PowerShell）：
+確認 `AGENTS.md`、三工具 `MCP`、`SKILL stubs`、`AGENTS/CMDS`、`MODELS`、`rulesIndex`、`render` 都是 `UNCHANGED`（剛播種完應如此）且最後一行是 `Mode        : full` 後，再啟動工具。**日常啟動**是不帶參數的互動式工作階段（或直接雙擊專案根目錄的 `start-*.lnk` 捷徑，不必開 PowerShell）：
 
 ```powershell
 pwsh -NoProfile -File start-claude.ps1
@@ -164,7 +164,7 @@ pwsh -NoProfile -File start-vs-code.ps1
 `pwsh -NoProfile -File start-vs-code.ps1 -IsolatedProfile`（或 `-UserDataDir <dir>` 自訂目錄），
 或雙擊 `start-vs-code-isolated.lnk`。
 
-**預期**：`apply-settings.ps1` 印出 `AGENTS.md`、三工具 `MCP`、`SKILL stubs`、`MODELS`、`rulesIndex`、`render` 的
+**預期**：`apply-settings.ps1` 印出 `AGENTS.md`、三工具 `MCP`、`SKILL stubs`、`AGENTS/CMDS`、`MODELS`、`rulesIndex`、`render` 的
 `UPDATED`／`UNCHANGED` 行與 `Mode        : full`（剛播種完應全為 `UNCHANGED`）；一次性驗證指令回覆 `OK`
 且退出碼 0。結束後 `.codelk/local/render-state.json` 的 `activeSessions` 應為 `[]`。
 

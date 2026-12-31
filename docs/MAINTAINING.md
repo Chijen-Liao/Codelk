@@ -65,7 +65,7 @@ pwsh -NoProfile -File E:\Codelk-VS\scripts\optional\install-global.ps1
 | 母版自我驗證腳本 | `scripts/maintainer/verify-master.ps1` | 僅母版（三 profile 皆 excludes） |
 | 播種器、同步器、遷移器、全域設定器 | `scripts/*.ps1`（`optional/` 除外） | framework profile → framework 倉庫 |
 | 專案骨架範本（`AGENTS.md`、`start-*.ps1`、`.codelk/*`、`.claude/.codex/.gemini` 初始設定…） | `templates/framework/**` | framework profile 的 `templates/` → `seed-project.ps1` 落至新專案 |
-| 共用規則與規範（每次任務必讀） | `.codelk/rules/**`（`file-naming.md`、`git-tag-policy.md`、`powershell-standards.md`）、`.codelk/roles/**`、`.codelk/skills/**`、`.codelk/settings/mcp.json` | shared profile 與 **framework** profile 都會帶走（`role.json` 的 framework owns 已含 `.codelk/rules/**` 與 `AGENTS.md`）；project 由 `sync-shared` 與模板取得 |
+| 共用規則與規範（每次任務必讀） | `.codelk/rules/**`（`file-naming.md`、`git-tag-policy.md`、`powershell-standards.md`）、`.codelk/roles/**`、`.codelk/skills/**`、`.codelk/agents/**`、`.codelk/commands/**`、`.codelk/settings/mcp.json` | shared profile 與 **framework** profile 都會帶走（`role.json` 的 framework owns 已含 `.codelk/rules/**` 與 `AGENTS.md`）；project 由 `sync-shared` 與模板取得 |
 | 業務專案用的文件範本 | `templates/project/**` | project profile 的 `templates/` |
 | 給代理按需查閱的長文契約 | `.codelk/docs/*.md`（小寫 kebab-case） | project profile 的 `.codelk/docs/`；framework／shared 不含；若也要給新專案，另放 `templates/framework/.codelk/docs/*.md.example` |
 | 母版專屬文件（人讀） | `docs/MANUAL.md`、`docs/DERIVATION.md`、`docs/GETTING-STARTED.md`、`docs/MAINTAINING.md` | 不隨任何 profile 帶走 |
@@ -175,7 +175,7 @@ git push origin vX.Y.Z      # 若建立了 tag
 **重要限制**：`templates/framework/**` 的改動**只影響之後新播種的專案**；既有專案不會經同步器收到範本變更。既有專案只會收到：
 
 - `sync-framework.ps1` 推送的 `start-*.ps1` 與 `.codelk/bin/*.ps1`
-- `sync-shared.ps1` 推送的 `.codelk/rules/**`、`.codelk/roles/**`、`.codelk/skills/**`、`.codelk/settings/mcp.json`
+- `sync-shared.ps1` 推送的 `.codelk/rules/**`、`.codelk/roles/**`、`.codelk/skills/**`、`.codelk/agents/**`、`.codelk/commands/**`、`.codelk/settings/mcp.json`
 
 要讓既有專案也收到某個範本檔的變更，得另外改同步器受管範圍或請專案自行處理——目前沒有自動機制。
 
@@ -184,7 +184,7 @@ git push origin vX.Y.Z      # 若建立了 tag
 shared 只有模式 A：**母版 `.codelk/` 是唯一真實來源**，shared 目錄只是每次重新派生的派發產物（不 `git init`、不長期手改）。專案若在 `.codelk/skills/<name>/` 或 `.codelk/rules/` 寫出可跨專案共享的技能或規則，由母版維護者**手動移植**回去：
 
 1. **在來源專案驗證**：該技能／規則已在專案內跑過 `apply-settings.ps1`（三工具 stub 正常列出並可觸發），內容屬於「跨專案通用」而非領域或專案專屬。
-2. **只複製受管內容到母版**：`.codelk/skills/<name>/`（整個目錄，含附帶檔案）、`.codelk/rules/*.md`、`.codelk/roles/**`（若有）、`.codelk/settings/mcp.json`（合併，不要覆蓋母版既有 server）。**不要**帶入專案的 `AGENTS.md`、`role.json`、`VERSION`、`CHANGELOG.md`、`.claude/.codex/.gemini`。
+2. **只複製受管內容到母版**：`.codelk/skills/<name>/`（整個目錄，含附帶檔案）、`.codelk/rules/*.md`、`.codelk/roles/**`（若有）、`.codelk/agents/*.md`、`.codelk/commands/*.md`、`.codelk/settings/mcp.json`（合併，不要覆蓋母版既有 server）。**不要**帶入專案的 `AGENTS.md`、`role.json`、`VERSION`、`CHANGELOG.md`、`.claude/.codex/.gemini`。
 3. **母版驗證**：不是直接到母版根目錄啟動 CLI（會被母版防護拒絕）；而是跑「自我驗證」步驟（派生三個 profile → 播種暫存專案（可加 `-SharedDir dist/shared` 一步接上 shared，等同播種後立即跑 `sync-shared.ps1`）→ 確認 `Render : OK`、`SKILL stubs` 行、`Test-RenderFresh` 為 `Fresh=True`），確認移植後的技能在真實專案路徑（shared 派生 → 同步 → 渲染）下可用。
 4. **commit 母版**：訊息可註明來源專案與 shared 倉庫的 commit；`CHANGELOG.md` 於 `[Unreleased]` 記一筆。
 5. **散佈**：重新派生 shared（`export-role.ps1 -Role shared`）→ 由 framework 端對每個專案跑 `sync-shared.ps1`；其他專案即取得新能力。

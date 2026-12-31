@@ -142,7 +142,7 @@ ERROR: 同步中止：1 項衝突未覆寫（可用 -Force <relPath> 或 -ForceA
 pwsh -NoProfile -File scripts/sync-shared.ps1 -ProjectDir E:\MyProject -SharedDir E:\Codelk-Shared
 ```
 
-**受管範圍（檔案級白名單）**：`.codelk/rules/**`、`.codelk/roles/**`、`.codelk/skills/**`、`.codelk/settings/mcp.json`（自動排除 `.gitkeep`）。只比對「上游清單 ∪ `manifest.shared.hashes`」，不掃描專案自有檔；不觸碰 shared 自身的 `CLAUDE.md`、`VERSION`、`role.json`、`LICENSE`、`CHANGELOG.md`、`.gitattributes`。`-SourceName` 可指定寫入 `manifest.shared.name` 的名稱。
+**受管範圍（檔案級白名單）**：`.codelk/rules/**`、`.codelk/roles/**`、`.codelk/skills/**`、`.codelk/agents/**`、`.codelk/commands/**`、`.codelk/settings/mcp.json`（自動排除 `.gitkeep`）。只比對「上游清單 ∪ `manifest.shared.hashes`」，不掃描專案自有檔；不觸碰 shared 自身的 `CLAUDE.md`、`VERSION`、`role.json`、`LICENSE`、`CHANGELOG.md`、`.gitattributes`。`-SourceName` 可指定寫入 `manifest.shared.name` 的名稱。
 
 **預期輸出（成功）**：
 

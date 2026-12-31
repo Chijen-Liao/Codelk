@@ -1026,6 +1026,142 @@ function Render-SkillStubs {
     }
 }
 
+function Render-AgentsAndCommands {
+    # 把 .codelk/agents/<id>.md 與 .codelk/commands/<id>.md 投影到三工具目錄：
+    #   agents   : .claude/agents/<id>.md、.gemini/agents/<id>.md（YAML frontmatter + body）
+    #              .codex/agents/<id>.toml（name／description／developer_instructions）
+    #   commands : .claude/commands/<id>.md（frontmatter description + body；$ARGUMENTS 原樣）
+    #              .gemini/commands/<id>.toml（description + prompt，$ARGUMENTS 轉 {{args}}）
+    #              Codex CLI 0.178 不支援專案自訂指令檔，故不投影 commands。
+    # 工具目錄中非 Codelk 產生（無對應標記）的同名檔不覆寫、不記錄、不刪除，只警告；
+    # 已移除資產的舊投影（含標記者）會刪除並清空目錄。
+    param([object]$OldAgentMap, [object]$OldCommandMap)
+    $expectedAgents = [ordered]@{}
+    $expectedCommands = [ordered]@{}
+    $stats = @{ Created = 0; Updated = 0; Unchanged = 0; Deleted = 0 }
+    $warned = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::Ordinal)
+
+    foreach ($ag in @(Get-CodelkAgents)) {
+        $id = [string]$ag.DirName
+        $md = (Build-CodelkAgentMarkdown -Agent $ag -Marker $script:AgentMarker) -replace "`r`n", "`n"
+        $toml = (Build-CodelkAgentToml -Agent $ag) -replace "`r`n", "`n"
+        $mdHash = 'sha256:' + (Get-Sha256Hex -Text $md)
+        $tomlHash = 'sha256:' + (Get-Sha256Hex -Text $toml)
+        $targets = @(
+            @{ Rel = ('.claude/agents/' + $id + '.md'); Content = $md; Hash = $mdHash; Marker = $script:AgentMarker },
+            @{ Rel = ('.gemini/agents/' + $id + '.md'); Content = $md; Hash = $mdHash; Marker = $script:AgentMarker },
+            @{ Rel = ('.codex/agents/' + $id + '.toml'); Content = $toml; Hash = $tomlHash; Marker = $script:CodexAgentMarker }
+        )
+        foreach ($t in $targets) {
+            $rel = [string]$t.Rel
+            $abs = [System.IO.Path]::Combine($script:Root, ($rel -replace '/', [System.IO.Path]::DirectorySeparatorChar))
+            $exists = [System.IO.File]::Exists($abs)
+            if ($exists) {
+                $old = Read-Text -Path $abs
+                if ($old.IndexOf([string]$t.Marker, [System.StringComparison]::Ordinal) -lt 0) {
+                    Add-Warn ('{0} 已存在且非 Codelk 產生（無 {1} 標記），已保留、不覆寫。' -f $rel, [string]$t.Marker)
+                    [void]$warned.Add($rel)
+                    continue
+                }
+                $oldNorm = ($old -replace "`r`n", "`n")
+                if ($oldNorm -ceq [string]$t.Content) {
+                    $stats.Unchanged++
+                    $expectedAgents[$rel] = [string]$t.Hash
+                    continue
+                }
+            }
+            Write-TextAtomic -Path $abs -Content ([string]$t.Content)
+            if ($exists) { $stats.Updated++ } else { $stats.Created++ }
+            $expectedAgents[$rel] = [string]$t.Hash
+        }
+    }
+
+    foreach ($cm in @(Get-CodelkCommands)) {
+        $id = [string]$cm.Name
+        $md = (Build-CodelkCommandMarkdown -Command $cm -Marker $script:CommandMarker) -replace "`r`n", "`n"
+        $toml = (Build-CodelkCommandToml -Command $cm) -replace "`r`n", "`n"
+        $mdHash = 'sha256:' + (Get-Sha256Hex -Text $md)
+        $tomlHash = 'sha256:' + (Get-Sha256Hex -Text $toml)
+        $relClaude = '.claude/commands/' + $id + '.md'
+        $relGemini = '.gemini/commands/' + $id + '.toml'
+        foreach ($t in @(
+            @{ Rel = $relClaude; Content = $md; Hash = $mdHash; Marker = $script:CommandMarker },
+            @{ Rel = $relGemini; Content = $toml; Hash = $tomlHash; Marker = $script:CodexCommandMarker }
+        )) {
+            $rel = [string]$t.Rel
+            $abs = [System.IO.Path]::Combine($script:Root, ($rel -replace '/', [System.IO.Path]::DirectorySeparatorChar))
+            $exists = [System.IO.File]::Exists($abs)
+            if ($exists) {
+                $old = Read-Text -Path $abs
+                if ($old.IndexOf([string]$t.Marker, [System.StringComparison]::Ordinal) -lt 0) {
+                    Add-Warn ('{0} 已存在且非 Codelk 產生（無 {1} 標記），已保留、不覆寫。' -f $rel, [string]$t.Marker)
+                    [void]$warned.Add($rel)
+                    continue
+                }
+                $oldNorm = ($old -replace "`r`n", "`n")
+                if ($oldNorm -ceq [string]$t.Content) {
+                    $stats.Unchanged++
+                    $expectedCommands[$rel] = [string]$t.Hash
+                    continue
+                }
+            }
+            Write-TextAtomic -Path $abs -Content ([string]$t.Content)
+            if ($exists) { $stats.Updated++ } else { $stats.Created++ }
+            $expectedCommands[$rel] = [string]$t.Hash
+        }
+    }
+
+    # 已移除資產的舊投影：只刪含對應標記者
+    foreach ($pair in @(
+        @{ Map = $OldAgentMap; Expected = $expectedAgents; Markers = @($script:AgentMarker, $script:CodexAgentMarker); Label = 'agent' },
+        @{ Map = $OldCommandMap; Expected = $expectedCommands; Markers = @($script:CommandMarker, $script:CodexCommandMarker); Label = 'command' }
+    )) {
+        $oldMap = $pair.Map
+        if ($null -eq $oldMap) { continue }
+        foreach ($e in @(Get-MapEntries -Object $oldMap)) {
+            $rel = [string]$e.Name
+            $expected = $pair.Expected
+            if ($expected.Contains($rel)) { continue }
+            if ($warned.Contains($rel)) { continue }
+            $abs = [System.IO.Path]::Combine($script:Root, ($rel -replace '/', [System.IO.Path]::DirectorySeparatorChar))
+            if (-not [System.IO.File]::Exists($abs)) { continue }
+            $old = Read-Text -Path $abs
+            $hasMarker = $false
+            foreach ($mk in @($pair.Markers)) {
+                if ($old.IndexOf([string]$mk, [System.StringComparison]::Ordinal) -ge 0) { $hasMarker = $true; break }
+            }
+            if (-not $hasMarker) {
+                Add-Warn ('{0} 為非 Codelk 產生，已保留、不刪除。' -f $rel)
+                continue
+            }
+            try {
+                [System.IO.File]::Delete($abs)
+                $stats.Deleted++
+                $parentDir = [System.IO.Path]::GetDirectoryName($abs)
+                if ([System.IO.Directory]::Exists($parentDir) -and [System.IO.Directory]::GetFileSystemEntries($parentDir).Length -eq 0) {
+                    [System.IO.Directory]::Delete($parentDir, $false)
+                }
+            } catch {
+                Add-Warn ('無法刪除舊 {0} 投影：{1}（{2}）' -f $pair.Label, $rel, $_.Exception.Message)
+            }
+        }
+    }
+
+    $changed = ($stats.Created + $stats.Updated + $stats.Deleted) -gt 0
+    return [pscustomobject]@{
+        Agents     = [pscustomobject]$expectedAgents
+        Commands   = [pscustomobject]$expectedCommands
+        AgentCount = @(Get-CodelkAgents).Count
+        CommandCount = @(Get-CodelkCommands).Count
+        Created    = $stats.Created
+        Updated    = $stats.Updated
+        Unchanged  = $stats.Unchanged
+        Deleted    = $stats.Deleted
+        Changed    = $changed
+        Status     = $(if ($changed) { 'UPDATED' } else { 'UNCHANGED' })
+    }
+}
+
 # ---------------------------------------------------------------------------
 # 主流程
 # ---------------------------------------------------------------------------
@@ -1175,8 +1311,15 @@ try {
 
         $oldRenderForStubs = Get-Prop -Object $state -Name 'render'
         $oldStubMap = $null
-        if ($null -ne $oldRenderForStubs) { $oldStubMap = Get-Prop -Object $oldRenderForStubs -Name 'skills' }
+        $oldAgentMap = $null
+        $oldCommandMap = $null
+        if ($null -ne $oldRenderForStubs) {
+            $oldStubMap = Get-Prop -Object $oldRenderForStubs -Name 'skills'
+            $oldAgentMap = Get-Prop -Object $oldRenderForStubs -Name 'agents'
+            $oldCommandMap = Get-Prop -Object $oldRenderForStubs -Name 'commands'
+        }
         $stubResult = Render-SkillStubs -OldStubMap $oldStubMap
+        $assetResult = Render-AgentsAndCommands -OldAgentMap $oldAgentMap -OldCommandMap $oldCommandMap
 
         $outputs = [ordered]@{}
         $managed = [ordered]@{}
@@ -1208,6 +1351,12 @@ try {
         $skillsInputHash = Get-CodelkSkillsInputHash
         $inputs['.codelk/skills'] = $skillsInputHash
         $inputHash = 'sha256:' + (Get-Sha256Hex -Text ($inputHash + "`n" + $skillsInputHash))
+        $agentsInputHash = Get-CodelkAgentsInputHash
+        $inputs['.codelk/agents'] = $agentsInputHash
+        $inputHash = 'sha256:' + (Get-Sha256Hex -Text ($inputHash + "`n" + $agentsInputHash))
+        $commandsInputHash = Get-CodelkCommandsInputHash
+        $inputs['.codelk/commands'] = $commandsInputHash
+        $inputHash = 'sha256:' + (Get-Sha256Hex -Text ($inputHash + "`n" + $commandsInputHash))
         $modelsInputHash = Get-CodelkModelsInputHash -Override $modelOverride -Cache $modelCache
         $inputs['.codelk/settings/models.override.json'] = $modelOverride.InputHash
         $inputs['.codelk/local/models-cache.json'] = $modelCache.InputHash
@@ -1221,6 +1370,8 @@ try {
             outputs         = [pscustomobject]$outputs
             managed         = [pscustomobject]$managed
             skills          = $stubResult.Stubs
+            agents          = $assetResult.Agents
+            commands        = $assetResult.Commands
         }
         $oldRender = Get-Prop -Object $state -Name 'render'
         $oldRenderJson = ''
@@ -1239,6 +1390,8 @@ try {
             Write-Output ('MCP {0,-22} : {1}' -f $res.RelPath, $res.Status)
         }
         Write-Output ('SKILL stubs : {0} ({1} skill(s), {2} stub(s))' -f $stubResult.Status, $stubResult.Skills, @(Get-MapEntries -Object $stubResult.Stubs).Count)
+        $assetFileCount = @(Get-MapEntries -Object $assetResult.Agents).Count + @(Get-MapEntries -Object $assetResult.Commands).Count
+        Write-Output ('AGENTS/CMDS : {0} ({1} agent(s), {2} command(s); {3} file(s))' -f $assetResult.Status, $assetResult.AgentCount, $assetResult.CommandCount, $assetFileCount)
         $modelSummary = @(
             ('claude={0}/{1}' -f @($modelEntries['claude']).Count, $modelSources['claude']),
             ('codex={0}/{1}' -f @($modelEntries['codex']).Count, $modelSources['codex']),

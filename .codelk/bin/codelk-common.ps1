@@ -13,10 +13,14 @@ $ErrorActionPreference = 'Stop'
 $script:Utf8NoBom = [System.Text.UTF8Encoding]::new($false)
 $script:AcquiredLock = $false
 $script:LockPath = ''
-$script:RendererVersion = '1.1.5'
+$script:RendererVersion = '1.1.6'
 $script:ManagedStart = '<!-- CODELK:MANAGED:START -->'
 $script:ManagedEnd = '<!-- CODELK:MANAGED:END -->'
 $script:SkillStubMarker = '<!-- CODELK:SKILL-STUB:auto -->'
+$script:AgentMarker = '<!-- CODELK:AGENT:auto -->'
+$script:CommandMarker = '<!-- CODELK:COMMAND:auto -->'
+$script:CodexAgentMarker = '# CODELK:AGENT:auto'
+$script:CodexCommandMarker = '# CODELK:COMMAND:auto'
 
 
 function Get-Prop {
@@ -777,6 +781,329 @@ function Get-CodelkSkillsInputHash {
     return ('sha256:' + (Get-Sha256Hex -Text ($entries.ToArray() -join "`n")))
 }
 
+function ConvertTo-CodelkTomlString {
+    # 產生 TOML 基本字串（雙引號，逸出反斜線、雙引號與控制字元）
+    param([string]$Value)
+    $s = [string]$Value
+    $s = $s.Replace('\', '\\').Replace('"', '\"')
+    $s = $s -replace "`r", '\r'
+    $s = $s -replace "`n", '\n'
+    $s = $s -replace "`t", '\t'
+    return ('"' + $s + '"')
+}
+
+function ConvertFrom-CodelkFrontmatter {
+    # 解析 Markdown 的 YAML frontmatter，回傳單行鍵值（key 小寫）與 body（frontmatter 之後的內容）。
+    # 支援單行值（可帶雙引號／單引號）與 YAML 區塊序列（tools: 後接 "  - value" 行）。
+    param([string]$Text)
+    $result = [ordered]@{ Fields = @{}; Lists = @{}; Body = ''; HasFrontmatter = $false }
+    if ($null -eq $Text) { return $result }
+    $t = $Text
+    if ($t.Length -gt 0 -and [int]$t[0] -eq 0xFEFF) { $t = $t.Substring(1) }
+    $t = $t -replace "`r`n", "`n"
+    $lines = @($t -split "`n")
+    if ($lines.Count -lt 2) { $result['Body'] = $t; return $result }
+    if ($lines[0].Trim() -ne '---') { $result['Body'] = $t; return $result }
+    $end = -1
+    for ($i = 1; $i -lt $lines.Count; $i++) {
+        if ($lines[$i].Trim() -eq '---') { $end = $i; break }
+    }
+    if ($end -lt 0) { $result['Body'] = $t; return $result }
+    $result['HasFrontmatter'] = $true
+    $currentListKey = ''
+    for ($i = 1; $i -lt $end; $i++) {
+        $line = [string]$lines[$i]
+        $trim = $line.Trim()
+        if ($trim.Length -eq 0 -or $trim.StartsWith('#')) { continue }
+        if ($trim.StartsWith('- ') -or $trim -eq '-') {
+            if ($currentListKey.Length -gt 0) {
+                $item = $trim.Substring(1).Trim()
+                $item = ConvertFrom-CodelkYamlScalar -Value $item
+                $items = New-Object System.Collections.ArrayList
+                if ($result['Lists'].ContainsKey($currentListKey)) {
+                    foreach ($x in @($result['Lists'][$currentListKey])) { [void]$items.Add($x) }
+                }
+                if ($item.Length -gt 0) { [void]$items.Add($item) }
+                $result['Lists'][$currentListKey] = @($items.ToArray())
+            }
+            continue
+        }
+        $currentListKey = ''
+        $colon = $line.IndexOf(':')
+        if ($colon -lt 1) { continue }
+        $key = $line.Substring(0, $colon).Trim().ToLowerInvariant()
+        $val = $line.Substring($colon + 1).Trim()
+        if ($val.Length -eq 0) {
+            # 可能是區塊序列的開頭（tools:\n  - Read）
+            $currentListKey = $key
+            if (-not $result['Lists'].ContainsKey($key)) { $result['Lists'][$key] = @() }
+            $result['Fields'][$key] = @()
+            continue
+        }
+        $val = ConvertFrom-CodelkYamlScalar -Value $val
+        $result['Fields'][$key] = $val
+    }
+    if ($end + 1 -lt $lines.Count) {
+        $result['Body'] = (@($lines[($end + 1)..($lines.Count - 1)]) -join "`n")
+    }
+    return $result
+}
+
+function ConvertFrom-CodelkYamlScalar {
+    # 去引號並還原基本逸出（單行 YAML 值）
+    param([string]$Value)
+    $v = [string]$Value
+    if ($v.Length -ge 2) {
+        $first = $v.Substring(0, 1)
+        $last = $v.Substring($v.Length - 1, 1)
+        if ($first -eq '"' -and $last -eq '"') {
+            $v = $v.Substring(1, $v.Length - 2)
+            $v = $v.Replace('\"', '"').Replace('\\', '\')
+        } elseif ($first -eq "'" -and $last -eq "'") {
+            $v = $v.Substring(1, $v.Length - 2).Replace("''", "'")
+        }
+    }
+    return $v
+}
+
+function Get-CodelkAssetFiles {
+    # 掃描 .codelk/<kind> 下的 *.md（直接子目錄不遞迴，但支援 <kind>/<sub>/<name>.md 的相對路徑）。
+    # kind 為 'agents' 或 'commands'；回傳相對路徑（.codelk/agents/<rel>）清單（排序、忽略 .gitkeep 與點開頭檔案）。
+    param([string]$Kind)
+    $baseDir = [System.IO.Path]::Combine([System.IO.Path]::Combine($script:Root, '.codelk'), $Kind)
+    $list = New-Object System.Collections.ArrayList
+    if (-not [System.IO.Directory]::Exists($baseDir)) { return @() }
+    foreach ($f in [System.IO.Directory]::GetFiles($baseDir, '*', [System.IO.SearchOption]::AllDirectories)) {
+        $rel = $f.Substring($baseDir.Length).TrimStart([char[]]@('\', '/')) -replace '\\', '/'
+        if ($rel.StartsWith('.')) { continue }
+        $name = [System.IO.Path]::GetFileName($rel)
+        if ($name.StartsWith('.')) { continue }
+        if (-not $name.EndsWith('.md', [System.StringComparison]::OrdinalIgnoreCase)) { continue }
+        [void]$list.Add(($Kind + '/' + $rel))
+    }
+    return @($list.ToArray() | Sort-Object)
+}
+
+function Get-CodelkAgents {
+    # 解析 .codelk/agents/**/*.md：回傳 DirName（不含 .md 的檔名，保留子目錄以 : 連接）、RelPath、frontmatter、Body
+    $baseDir = [System.IO.Path]::Combine([System.IO.Path]::Combine($script:Root, '.codelk'), 'agents')
+    $list = New-Object System.Collections.ArrayList
+    foreach ($rel in @(Get-CodelkAssetFiles -Kind 'agents')) {
+        $abs = [System.IO.Path]::Combine([System.IO.Path]::Combine($script:Root, '.codelk'), ($rel -replace '/', [System.IO.Path]::DirectorySeparatorChar))
+        if (-not [System.IO.File]::Exists($abs)) { continue }
+        $text = Read-Text -Path $abs
+        $fm = ConvertFrom-CodelkFrontmatter -Text $text
+        $fileName = [System.IO.Path]::GetFileName($rel)
+        $stem = $fileName.Substring(0, $fileName.Length - 3)
+        $sub = ''
+        $inner = $rel.Substring('agents/'.Length)
+        $slash = $inner.LastIndexOf('/')
+        if ($slash -ge 0) { $sub = $inner.Substring(0, $slash) }
+        $id = $stem
+        if ($sub.Length -gt 0) { $id = ($sub -replace '/', ':') + ':' + $stem }
+        $fields = $fm['Fields']
+        $name = [string]$fields['name']
+        if ([string]::IsNullOrWhiteSpace($name)) { $name = $id }
+        $desc = [string]$fields['description']
+        $desc = ($desc -replace "`r", ' ' -replace "`n", ' ').Trim()
+        $tools = @()
+        if ($fm['Lists'].ContainsKey('tools')) { $tools = @($fm['Lists']['tools']) }
+        if ($tools.Count -eq 0 -and $fields.ContainsKey('tools')) {
+            $scalarTools = [string]$fields['tools']
+            if (-not [string]::IsNullOrWhiteSpace($scalarTools)) {
+                $parts = @($scalarTools -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_.Length -gt 0 })
+                $tools = @($parts)
+            }
+        }
+        [void]$list.Add([pscustomobject]@{
+            Id          = $id
+            DirName     = $id
+            Name        = $name
+            Description = $desc
+            Tools       = @($tools)
+            Frontmatter = [ordered]@{ Fields = $fields; Lists = $fm['Lists'] }
+            Body        = [string]$fm['Body']
+            RelPath     = ('.codelk/' + $rel)
+            AbsPath     = $abs
+            FileHash    = ('sha256:' + (Get-FileSha256 -Path $abs))
+        })
+    }
+    return @($list.ToArray() | Sort-Object -Property Id)
+}
+
+function Get-CodelkCommands {
+    # 解析 .codelk/commands/**/*.md：回傳 Name（含 : 命名空間）、RelPath、frontmatter、Body
+    $list = New-Object System.Collections.ArrayList
+    foreach ($rel in @(Get-CodelkAssetFiles -Kind 'commands')) {
+        $abs = [System.IO.Path]::Combine([System.IO.Path]::Combine($script:Root, '.codelk'), ($rel -replace '/', [System.IO.Path]::DirectorySeparatorChar))
+        if (-not [System.IO.File]::Exists($abs)) { continue }
+        $text = Read-Text -Path $abs
+        $fm = ConvertFrom-CodelkFrontmatter -Text $text
+        $inner = $rel.Substring('commands/'.Length)
+        $fileName = [System.IO.Path]::GetFileName($rel)
+        $stem = $fileName.Substring(0, $fileName.Length - 3)
+        $sub = ''
+        $slash = $inner.LastIndexOf('/')
+        if ($slash -ge 0) { $sub = $inner.Substring(0, $slash) }
+        $id = $stem
+        if ($sub.Length -gt 0) { $id = ($sub -replace '/', ':') + ':' + $stem }
+        $fields = $fm['Fields']
+        $desc = [string]$fields['description']
+        $desc = ($desc -replace "`r", ' ' -replace "`n", ' ').Trim()
+        $body = [string]$fm['Body']
+        $body = $body -replace "^`n+", ''
+        $body = $body.TrimEnd()
+        [void]$list.Add([pscustomobject]@{
+            Id          = $id
+            Name        = $id
+            Description = $desc
+            Body        = $body
+            RelPath     = ('.codelk/' + $rel)
+            AbsPath     = $abs
+            FileHash    = ('sha256:' + (Get-FileSha256 -Path $abs))
+        })
+    }
+    return @($list.ToArray() | Sort-Object -Property Id)
+}
+
+function Get-CodelkAssetInputHash {
+    # .codelk/<kind>（agents／commands）輸入雜湊：由 Id 與檔內容組成
+    param([string]$Kind)
+    $entries = New-Object System.Collections.ArrayList
+    if ($Kind -eq 'agents') {
+        foreach ($a in @(Get-CodelkAgents)) {
+            [void]$entries.Add(([string]$a.Id + ':' + [string]$a.FileHash))
+        }
+    } elseif ($Kind -eq 'commands') {
+        foreach ($c in @(Get-CodelkCommands)) {
+            [void]$entries.Add(([string]$c.Id + ':' + [string]$c.FileHash))
+        }
+    }
+    if ($entries.Count -eq 0) {
+        return ('sha256:' + (Get-Sha256Hex -Text ('absent')))
+    }
+    return ('sha256:' + (Get-Sha256Hex -Text ($entries.ToArray() -join "`n")))
+}
+
+function Get-CodelkAgentsInputHash {
+    return (Get-CodelkAssetInputHash -Kind 'agents')
+}
+
+function Get-CodelkCommandsInputHash {
+    return (Get-CodelkAssetInputHash -Kind 'commands')
+}
+
+function Build-CodelkAgentMarkdown {
+    # 產生工具端 Claude／Gemini 的 agent 定義（.md + YAML frontmatter），保留原 frontmatter 與 body
+    param([object]$Agent, [string]$Marker)
+    $fields = @{}
+    if ($null -ne $Agent.Frontmatter) { $fields = $Agent.Frontmatter['Fields'] }
+    $known = @('name', 'description', 'tools')
+    $lines = New-Object System.Collections.ArrayList
+    [void]$lines.Add('---')
+    [void]$lines.Add(('name: {0}' -f (ConvertTo-SkillYamlQuoted -Value ([string]$Agent.Name))))
+    if ($Agent.Description.Length -gt 0) {
+        [void]$lines.Add(('description: {0}' -f (ConvertTo-SkillYamlQuoted -Value ([string]$Agent.Description))))
+    }
+    foreach ($k in @($fields.Keys | Sort-Object)) {
+        if ($known -contains $k) { continue }
+        $v = $fields[$k]
+        if ($v -is [System.Array]) {
+            if (@($v).Count -eq 0) { continue }
+            [void]$lines.Add(($k + ':'))
+            foreach ($it in @($v)) { [void]$lines.Add(('  - ' + (ConvertTo-SkillYamlQuoted -Value ([string]$it)))) }
+        } else {
+            [void]$lines.Add(('{0}: {1}' -f $k, (ConvertTo-SkillYamlQuoted -Value ([string]$v))))
+        }
+    }
+    $tools = @()
+    if ($null -ne $Agent.Tools) { $tools = @($Agent.Tools) }
+    if ($tools.Count -gt 0) {
+        [void]$lines.Add('tools:')
+        foreach ($t in $tools) { [void]$lines.Add(('  - ' + (ConvertTo-SkillYamlQuoted -Value ([string]$t)))) }
+    } else {
+        $scalarTools = ''
+        if ($fields.ContainsKey('tools')) { $scalarTools = [string]$fields['tools'] }
+        if (-not [string]::IsNullOrWhiteSpace($scalarTools)) {
+            [void]$lines.Add(('tools: {0}' -f $scalarTools))
+        }
+    }
+    [void]$lines.Add('---')
+    [void]$lines.Add($Marker)
+    [void]$lines.Add('')
+    $body = ([string]$Agent.Body) -replace "^`n+", ''
+    $body = $body.TrimEnd()
+    if ($body.Length -gt 0) { [void]$lines.Add($body) }
+    [void]$lines.Add('')
+    return ($lines.ToArray() -join "`n")
+}
+
+function Build-CodelkAgentToml {
+    # 產生 Codex 的 agent 定義（.codex/agents/<id>.toml）：name／description／developer_instructions
+    param([object]$Agent)
+    $body = ([string]$Agent.Body) -replace "^`n+", ''
+    $body = $body.TrimEnd()
+    $lines = New-Object System.Collections.ArrayList
+    [void]$lines.Add($script:CodexAgentMarker)
+    [void]$lines.Add(('# {0}：本檔由 Codelk 自動產生（apply-settings.ps1），來源為 .codelk/agents/{1}.md' -f $Agent.Name, $Agent.DirName))
+    [void]$lines.Add(('name = {0}' -f (ConvertTo-CodelkTomlString -Value ([string]$Agent.Name))))
+    $desc = [string]$Agent.Description
+    if ([string]::IsNullOrWhiteSpace($desc)) { $desc = ('Codelk agent: ' + [string]$Agent.Name) }
+    [void]$lines.Add(('description = {0}' -f (ConvertTo-CodelkTomlString -Value $desc)))
+    [void]$lines.Add(('developer_instructions = {0}' -f (ConvertTo-CodelkTomlString -Value $body)))
+    [void]$lines.Add('')
+    return ($lines.ToArray() -join "`n")
+}
+
+function Build-CodelkCommandMarkdown {
+    # 產生 Claude 的指令定義（.claude/commands/<id>.md，frontmatter description + body 使用 $ARGUMENTS）
+    param([object]$Command, [string]$Marker)
+    $lines = New-Object System.Collections.ArrayList
+    [void]$lines.Add('---')
+    if ($Command.Description.Length -gt 0) {
+        [void]$lines.Add(('description: {0}' -f (ConvertTo-SkillYamlQuoted -Value ([string]$Command.Description))))
+    }
+    [void]$lines.Add('---')
+    [void]$lines.Add($Marker)
+    [void]$lines.Add('')
+    $body = [string]$Command.Body
+    if ($body.Length -gt 0) { [void]$lines.Add($body) }
+    [void]$lines.Add('')
+    return ($lines.ToArray() -join "`n")
+}
+
+function ConvertTo-CodelkGeminiCommandBody {
+    # Gemini 指令 body：把 Claude 風格的 $ARGUMENTS／$1 轉成 Gemini 的 {{args}}（無佔位符時附加 {{args}}）
+    param([string]$Body)
+    $b = [string]$Body
+    $has = $false
+    if ($b -match '\$ARGUMENTS\b') { $has = $true }
+    if ($b -match '\$[1-9]\b') { $has = $true }
+    if ($b -match '\{\{args\}\}') { $has = $true }
+    if ($has) {
+        $b = [regex]::Replace($b, '\$ARGUMENTS\b', '{{args}}')
+        return $b
+    }
+    $t = $b.TrimEnd()
+    if ($t.Length -eq 0) { return '{{args}}' }
+    return ($t + "`n`n" + '{{args}}')
+}
+
+function Build-CodelkCommandToml {
+    # 產生 Gemini 的指令定義（.gemini/commands/<id>.toml，使用 {{args}}）
+    param([object]$Command)
+    $lines = New-Object System.Collections.ArrayList
+    [void]$lines.Add($script:CodexCommandMarker)
+    if ($Command.Description.Length -gt 0) {
+        [void]$lines.Add(('description = {0}' -f (ConvertTo-CodelkTomlString -Value ([string]$Command.Description))))
+    }
+    $body = ConvertTo-CodelkGeminiCommandBody -Body ([string]$Command.Body)
+    [void]$lines.Add(('prompt = {0}' -f (ConvertTo-CodelkTomlString -Value $body)))
+    [void]$lines.Add('')
+    return ($lines.ToArray() -join "`n")
+}
+
+
 function ConvertFrom-CodelkModelList {
     # 解析 models.override.json 的 lists.<tool>：元素可為字串（"id" 或 "id=Label"）或 {model/id, label}
     param([object]$Value)
@@ -1094,10 +1421,14 @@ function Test-RenderFresh {
         }
         $skillsInput = Get-CodelkSkillsInputHash
         $expectedInput = 'sha256:' + (Get-Sha256Hex -Text ($expectedInput + "`n" + $skillsInput))
+        $agentsInput = Get-CodelkAgentsInputHash
+        $expectedInput = 'sha256:' + (Get-Sha256Hex -Text ($expectedInput + "`n" + $agentsInput))
+        $commandsInput = Get-CodelkCommandsInputHash
+        $expectedInput = 'sha256:' + (Get-Sha256Hex -Text ($expectedInput + "`n" + $commandsInput))
         $modelsInput = Get-CodelkModelsInputHash
         $expectedInput = 'sha256:' + (Get-Sha256Hex -Text ($expectedInput + "`n" + $modelsInput))
         if ([string](Get-Prop -Object $render -Name 'inputHash') -ne $expectedInput) {
-            [void]$reasons.Add('render input changed (mcp.json / secrets.env / skills / models)')
+            [void]$reasons.Add('render input changed (mcp.json / secrets.env / skills / agents / commands / models)')
         }
         $managed = Get-Prop -Object $render -Name 'managed'
         if ($null -eq $managed) {
@@ -1229,6 +1560,27 @@ function Test-RenderFresh {
                                 [void]$reasons.Add(('skill stub missing: ' + $rel))
                             }
                         }
+                    }
+                }
+            }
+            # 代理與指令的投影檔：驗證 render.agents／render.commands 清單中的每個檔仍存在且為同一內容
+            foreach ($assetKey in @('agents', 'commands')) {
+                $assetLabel = 'agent'
+                if ($assetKey -eq 'commands') { $assetLabel = 'command' }
+                $assetMap = Get-Prop -Object $render -Name $assetKey
+                if ($null -eq $assetMap) { continue }
+                foreach ($e in @(Get-MapEntries -Object $assetMap)) {
+                    $rel = [string]$e.Name
+                    $expectedHash = [string]$e.Value
+                    $abs = [System.IO.Path]::Combine($script:Root, ($rel -replace '/', [System.IO.Path]::DirectorySeparatorChar))
+                    if (-not [System.IO.File]::Exists($abs)) {
+                        [void]$reasons.Add(($assetLabel + ' projection missing: ' + $rel))
+                        continue
+                    }
+                    $textNorm = (Read-Text -Path $abs) -replace "`r`n", "`n"
+                    $actualHash = 'sha256:' + (Get-Sha256Hex -Text $textNorm)
+                    if ($actualHash -ne $expectedHash) {
+                        [void]$reasons.Add(($assetLabel + ' projection changed: ' + $rel))
                     }
                 }
             }
