@@ -118,6 +118,19 @@ pwsh -NoProfile -File <framework>\scripts\sync-shared.ps1 -ProjectDir <project> 
 
 ## 2. 概念模型
 
+### 名詞對照
+
+本文件與腳本輸出的四個核心動詞，分別對應一支腳本；它們是專案自訂用語（源自英文動詞與腳本名），不是業界通用中文術語：
+
+| 中文 | 英文／腳本 | 意思（產物） |
+|---|---|---|
+| 派生 | derive／`scripts/export-role.ps1` | 依 `role.json` 的 profile 從母版裁切出 framework／shared／project 角色倉庫 |
+| 播種 | seed／`scripts/seed-project.ps1` | 用 framework 的 `templates/` 與 `.codelk/bin/` 組裝新的業務專案（骨架、`manifest.json`、首次渲染、捷徑） |
+| 渲染 | render／`.codelk/bin/apply-settings.ps1` | 把 `.codelk/` SSOT 寫成 `.claude/.codex/.gemini` 工具設定、`AGENTS.md` 受控區塊、技能 stub、`/model` 選單，並記錄到 `render-state.json` |
+| 同步 | sync／`scripts/sync-framework.ps1`、`scripts/sync-shared.ps1` | 比較上游與專案的受管檔，衝突預檢、備份後原子替換並更新 `manifest.json`（成功後可順帶重新渲染） |
+
+> 「派生」產生的 `role = project` 只是快照，不是可執行專案；開新專案一律用「播種」（見第 4 節「派生 project vs 播種」）。
+
 ### 三個 profile 與一個母版
 
 ```text
