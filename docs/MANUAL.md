@@ -724,8 +724,10 @@ pwsh -NoProfile -File <framework>\scripts\optional\install-global.ps1 -Uninstall
 - 重跑時無變更回報 `UNCHANGED`（冪等）。
 - `-Uninstall` 時安裝後被修改的檔案／環境變數回報 `SKIP` 並保留 manifest；需 `-Force` 才強制還原。
 - 輸出只顯示鍵名與遮蔽值（前 4 碼 + `****`），不輸出完整金鑰。
-- **注意**：本工具會寫真實使用者家目錄。若不確定先跑 `-Preview`；正式寫入前會自動備份，可用 `-Uninstall` 還原。
-- 與 `start-*.ps1` 的關係：`start-*.ps1` 是專案隔離模式（優先）；`install-global.ps1` 只是給直接開全域 CLI 時用的可選便利工具，兩者可同時存在。
+- **注意**：本工具會寫真實使用者家目錄。若不確定先跑 `-Preview`；正式寫入前會自動備份，可用 `-Uninstall` 還原（`-Uninstall` 也會還原或移除 User 環境變數 `CODELK_API_KEY`，不是只刪檔）。
+- **覆寫範圍**：合併寫入保留其他欄位，但它管理的鍵（`ANTHROPIC_BASE_URL`／`ANTHROPIC_AUTH_TOKEN`／`ANTHROPIC_MODEL`、`model`、`model_provider`、`[model_providers.codelk]`、`model.name`、Gemini `.env` 三鍵、`CODELK_API_KEY`）會以 `secrets.env` 的值覆蓋；若既有全域設定是手工維護的，先 `-Preview` 對照。
+- 生效範圍是**本機、本 Windows 使用者**；換機器或換賬戶要重跑一次。用於母版維護時（在母版資料夾按右鍵 → 以 VS Code 開啟後於整合終端直接打 CLI）見 [docs/MAINTAINING.md](MAINTAINING.md) 的「可選：用全域設定…」。
+- 與 `start-*.ps1` 的關係：`start-*.ps1` 是專案隔離模式（優先）；`install-global.ps1` 只是給直接開全域 CLI 時用的可選便利工具，兩者可同時存在。右鍵開啟的 VS Code 是一般工作區（沿用全域設定），不是 `start-vs-code.ps1`（無隔離環境、無 `activeSessions` 登記、不擋既有進程）。
 
 ---
 

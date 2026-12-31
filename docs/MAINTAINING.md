@@ -9,7 +9,7 @@
 - 母版是**原始碼倉庫**，只允許執行 `scripts/export-role.ps1` 派生角色倉庫。`seed-project.ps1`、`sync-framework.ps1`、`sync-shared.ps1`、`.codelk/bin/apply-settings.ps1`、`.codelk/bin/sync-models.ps1` 與 `start-*.ps1` 在母版根目錄都會被「母版防護」（`role = template`）拒絕。
 - 母版根目錄有 `start-*.ps1` 與 `.codelk/`，但**沒有** `.codelk/manifest.json`、沒有 `.codelk/local/secrets.env`，也不需要金鑰。
 - **沒有隔離啟動器、沒有渲染產物**：`apply-settings.ps1` 在母版不執行，所以母版 `AGENTS.md` 的 `<!-- CODELK:MANAGED:START/END -->` 區塊永遠是占位註解；規則索引（`**規則索引**` 底下的項目）在母版與 `templates/framework/AGENTS.md.example` 中**手動維護**。新播種的專案才會由 `apply-settings.ps1` 自動生成受控區塊。
-- **母版的 agent 入口仍在**：根目錄 `AGENTS.md`、`CLAUDE.md`（`@AGENTS.md`）、`GEMINI.md` 都在版控內；代理規範在 `.codelk/rules/`（`powershell-standards.md`、`file-naming.md`、`git-tag-policy.md`）。維護母版時直接在此目錄開 agent 即可。
+- **母版的 agent 入口仍在**：根目錄 `AGENTS.md`、`CLAUDE.md`（`@AGENTS.md`）、`GEMINI.md` 都在版控內；代理規範在 `.codelk/rules/`（`powershell-standards.md`、`file-naming.md`、`git-tag-policy.md`）。維護母版時直接在此目錄開 agent 即可（需要端點／金鑰時見下方「可選：用全域設定…」）。
 - `.codelk/rules/*.md` 是「每次任務必讀」的強制規範（`apply-settings` 自動掃描並列出）；`.codelk/docs/*.md` 是「按需查閱」的長文契約。新增規範時先判斷屬於哪一類。
 - `.claude/`、`.codex/`、`.gemini/` 被 `.gitignore` 根錨定忽略、**不入庫**；你本機可以有這些目錄供 agent 使用，但不會被提交，也不會被派生帶走。母版因此沒有「三工具運行殼」——那是 `project` 角色的事。
 
@@ -19,6 +19,29 @@
 2. 確認 PowerShell 5.1+ 或 PowerShell 7+；執行腳本統一用 `pwsh -NoProfile -File <path>` 或 `powershell.exe -NoProfile -File <path>`，**禁止** `-ExecutionPolicy Bypass`。
 3. 確認 Git；建議設定好 `user.name` / `user.email`。
 4. （可選）母版根目錄直接開 agent 即可，不需要 `secrets.env`、不需要啟動器。
+
+### 可選：用全域設定讓「直接開的 CLI／VS Code」拿到端點
+
+母版不能用 `start-*.ps1` 隔離啟動器（被母版防護拒絕），也沒有 `.codelk/local/secrets.env`。若希望在母版資料夾按右鍵 → **以 VS Code 開啟**、直接在整合終端打 `claude`／`codex`／`gemini` 時也能使用模型閘道，可把 framework 倉庫的 `scripts/optional/install-global.ps1` 跑一次，把端點與金鑰寫入目前 Windows 使用者的全域設定：
+
+```powershell
+# 1. 派生 framework 並放到母版之外（install-global.ps1 在 framework 倉庫內）
+pwsh -NoProfile -File scripts/export-role.ps1 -Role framework -OutDir E:\Codelk-VS
+
+# 2. 建立金鑰來源（export-role 不會自動生成這個檔）
+Copy-Item E:\Codelk-VS\templates\.codelk\local\secrets.env.example E:\Codelk-VS\.codelk\local\secrets.env
+#    編輯 E:\Codelk-VS\.codelk\local\secrets.env（KEY=VALUE；該檔被 framework .gitignore 忽略，不入庫）
+
+# 3. 先預覽，確認會改哪些鍵；再正式寫入（會先備份到 %USERPROFILE%\.codelk-global\）
+pwsh -NoProfile -File E:\Codelk-VS\scripts\optional\install-global.ps1 -Preview
+pwsh -NoProfile -File E:\Codelk-VS\scripts\optional\install-global.ps1
+```
+
+- 寫入對象是**目前 Windows 使用者**的 `%USERPROFILE%\.claude\settings.json`、`.codex\config.toml`、`.gemini\settings.json`、`.gemini\.env` 與 User 環境變數 `CODELK_API_KEY`（細節見 [MANUAL.md 第 11 節](MANUAL.md#11-可選全域設定install-globalps1)）。它是合併寫入，但 `install-global.ps1` 管理的那些鍵（`ANTHROPIC_*`、`model`、`model_provider`、`[model_providers.codelk]`、`model.name`、Gemini `.env` 三鍵、`CODELK_API_KEY`）會被覆蓋成 `secrets.env` 的值。
+- **先 `-Preview`**；若機器上已有手工維護的全域設定，對照差異再決定是否寫入。`-Uninstall` 會依 manifest 還原（包含 User 環境變數 `CODELK_API_KEY`，不是只刪檔）。
+- 生效範圍是本機、本 Windows 使用者：換機器或換賬戶要重跑一次。
+- **右鍵 → VS Code 開啟母版**只是一個普通 VS Code 工作區，沿用全域設定；它**不是** `start-vs-code.ps1`——沒有隔離環境變數、沒有 `activeSessions` 登記、不會擋既有的 VS Code 進程。`start-vs-code.ps1` 只屬於 `project` 角色。
+- 母版仍然沒有 `apply-settings.ps1` 渲染：`AGENTS.md` 規則索引仍手動維護；驗證仍走下面的「步驟 5：自我驗證」。
 
 ## 日常維護循環
 
@@ -168,6 +191,9 @@ shared 只有模式 A：**母版 `.codelk/` 是唯一真實來源**，shared 目
 | 狀況 | 原因 | 處理 |
 |---|---|---|
 | 在母版跑 `apply-settings`／`start-*` 被拒絕 | 母版防護（`role = template`） | 正常；到派生倉庫或暫存專案驗證 |
+| 在母版右鍵開 VS Code 後，整合終端打 `claude`／`codex` 沒拿到端點或要求登入 | 沒有設定全域設定；母版本身沒有 `.codelk/local/secrets.env` 與隔離啟動器 | 照上面「可選：用全域設定…」派生 framework、建立 `.codelk/local/secrets.env` 後跑 `install-global.ps1 -Preview` → 正式寫入 |
+| `install-global.ps1` 報 `找不到金鑰來源：...` | framework 倉庫沒有 `.codelk/local/secrets.env`（`export-role.ps1 -Role framework` 只帶 `templates/.codelk/local/secrets.env.example`，不會自動生成） | 複製 `E:\Codelk-VS\templates\.codelk\local\secrets.env.example` 為 `E:\Codelk-VS\.codelk\local\secrets.env` 並填值，或以 `-SecretsPath` 指向任一專案的 `secrets.env` |
+| 跑完 `install-global.ps1` 後，原本手動維護的全域設定被改掉 | 合併寫入但會覆蓋它管理的鍵（`ANTHROPIC_*`、`model`／`model_provider`、`[model_providers.codelk]`、`model.name`、Gemini `.env`、`CODELK_API_KEY`） | 事前先跑 `-Preview` 對照；需要時用 `-SecretsPath` 指向等值的 `secrets.env` 讓重跑為 `UNCHANGED`，或用 `-Uninstall` 還原（含 User 環境變數） |
 | 改了 `AGENTS.md` 規則索引但新專案沒變 | 忘了同步改 `templates/framework/AGENTS.md.example` | 兩份一起改 |
 | 改了根目錄 `start-*.ps1` 但新專案還是舊版 | 忘了同步 `templates/framework/start-*.ps1.example` | 兩份一起改 |
 | 播種後沒有 `start-*.lnk` 或捷徑指向舊目錄 | 捷徑是本機產物（`*.lnk` 被 `.gitignore` 忽略、不隨同步器走），或專案被搬移 | 在專案根執行 `pwsh -NoProfile -File .codelk/bin/new-launcher-shortcuts.ps1` 重建；若連生成器都沒有，先在 framework 跑 `sync-framework.ps1` 推送 `.codelk/bin/new-launcher-shortcuts.ps1` |

@@ -210,7 +210,16 @@ Scan       : PASS
 
 ## 步驟 5（可選）：寫入全域工具設定
 
-**目的**：讓不經 `start-*.ps1` 啟動的工具（直接開全域 CLI）也能用同一組端點。`start-*.ps1` 的專案隔離模式仍是主要方式。
+**目的**：讓不經 `start-*.ps1` 啟動的工具（直接開全域 CLI、或在資料夾按右鍵以 VS Code 開啟後於整合終端打 `claude`／`codex`／`gemini`）也能用同一組端點。`start-*.ps1` 的專案隔離模式仍是主要方式。
+
+**前置：先建立金鑰來源**。`install-global.ps1` 預設讀 `<framework>\.codelk\local\secrets.env`，但 `export-role.ps1 -Role framework` 只帶 `templates/.codelk/local/secrets.env.example`，**不會**自動生成這個檔：
+
+```powershell
+Copy-Item templates\.codelk\local\secrets.env.example .codelk\local\secrets.env
+# 編輯 .codelk\local\secrets.env（KEY=VALUE；被 framework .gitignore 忽略，不入庫）
+```
+
+也可以用 `-SecretsPath <path>` 指向任一已播種專案的 `.codelk/local/secrets.env`。
 
 **先預覽（不寫任何檔案或環境變數）**：
 
@@ -245,6 +254,8 @@ Changed   : 5 item(s)
 ```
 
 **驗收**：輸出只有鍵名與遮蔽值（前 4 碼 + `****`），重跑一次各列皆 `UNCHANGED`（冪等）。
+
+**注意**：合併寫入會保留你自己的其他欄位，但 `install-global.ps1` 管理的鍵（`ANTHROPIC_*`、`model`、`model_provider`、`[model_providers.codelk]`、`model.name`、Gemini `.env` 三鍵、`CODELK_API_KEY`）會被覆蓋成 `secrets.env` 的值。若機器上已有手工維護的全域設定，**必先看 `-Preview` 差異**；`-Uninstall` 會連 User 環境變數 `CODELK_API_KEY` 一起還原（不是只刪檔）。生效範圍是本機、本 Windows 使用者。
 
 **寫入對象**：`%USERPROFILE%\.claude\settings.json`（`env`：`ANTHROPIC_BASE_URL`、`ANTHROPIC_AUTH_TOKEN`、`ANTHROPIC_MODEL`）、`%USERPROFILE%\.codex\config.toml`（頂層 `model`、`model_provider = "codelk"` 與 `# CODELK:MANAGED:START/END` 區塊內 `[model_providers.codelk]`）、`%USERPROFILE%\.gemini\settings.json`（`model.name`）、`%USERPROFILE%\.gemini\.env`（`GOOGLE_GEMINI_BASE_URL`、`GEMINI_API_KEY`、`GEMINI_MODEL`）與 User 環境變數 `CODELK_API_KEY`（`-SkipEnvVar` 略過）。所有檔案皆合併寫入、保留使用者自訂欄位。
 
