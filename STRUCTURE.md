@@ -35,7 +35,8 @@ Codelk/
 │   ├── sync-framework.ps1               # framework 角色：通道 1（框架腳本同步）
 │   ├── sync-shared.ps1                  # framework 角色：通道 2（共用資產同步）
 │   ├── migrate-v02.ps1                  # framework 角色：0.2.0 → 新結構三階段冪等遷移
-│   └── optional/install-global.ps1      # framework 角色：可選的全域設定寫入器（Claude／Codex／Gemini）
+│   ├── optional/install-global.ps1      # framework 角色：可選的全域設定寫入器（Claude／Codex／Gemini）
+│   └── maintainer/verify-master.ps1     # ★ 母版維護用：一次跑完派生／播種／渲染／同步自我驗證（僅母版；不屬任何 profile）
 ├── config/                              # project（.gitkeep）
 ├── assets/                              # project（.gitkeep）
 ├── plans/                               # project：計畫（001-bootstrap-roadmap.md；.gitkeep）
@@ -131,6 +132,7 @@ Codelk/
 | `.codelk/{rules,roles,skills}/**`、`.codelk/settings/mcp.json`、`AGENTS.md`、`CLAUDE.md` | shared（project 亦可用同名目錄）；`AGENTS.md`／`GEMINI.md`／`CLAUDE.md` 與 `.codelk/rules/**` 亦同時屬 framework（改 `.ps1` 時的規則入口） |
 | `src/`、`tests/`、`scripts/`、`config/`、`assets/`、`docs/project/`（含 `USER-GUIDE.md`）、`plans/`、`data/`、`output/`、`reports/`、`templates/project/`、`.codelk/**`、`.claude/`、`.codex/`、`.gemini/`、`start-*.ps1`、`AGENTS.md`、`GEMINI.md` | project |
 | `scripts/export-role.ps1` | 僅母版（三 profile 均 excludes） |
+| `scripts/maintainer/verify-master.ps1` | 僅母版（三 profile 均 excludes；母版自我驗證腳本） |
 | `docs/DERIVATION.md`、`docs/MANUAL.md`、`docs/GETTING-STARTED.md`、`docs/MAINTAINING.md` | 僅母版（不屬 docs/framework 或 docs/project，派生天然不帶走） |
 | `STRUCTURE.md`、`ARCHITECTURE.md`、`README.md` | project（framework／shared 另有 rootMaps 落根版本） |
 

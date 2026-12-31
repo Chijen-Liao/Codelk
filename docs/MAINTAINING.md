@@ -62,6 +62,7 @@ pwsh -NoProfile -File E:\Codelk-VS\scripts\optional\install-global.ps1
 |---|---|---|
 | 角色切分、 owns／excludes | 根目錄 `role.json` | 派生規則；改完重派生驗證 |
 | 派生器本身 | `scripts/export-role.ps1` | 僅母版（三 profile 皆 excludes） |
+| 母版自我驗證腳本 | `scripts/maintainer/verify-master.ps1` | 僅母版（三 profile 皆 excludes） |
 | 播種器、同步器、遷移器、全域設定器 | `scripts/*.ps1`（`optional/` 除外） | framework profile → framework 倉庫 |
 | 專案骨架範本（`AGENTS.md`、`start-*.ps1`、`.codelk/*`、`.claude/.codex/.gemini` 初始設定…） | `templates/framework/**` | framework profile 的 `templates/` → `seed-project.ps1` 落至新專案 |
 | 共用規則與規範（每次任務必讀） | `.codelk/rules/**`（`file-naming.md`、`git-tag-policy.md`、`powershell-standards.md`）、`.codelk/roles/**`、`.codelk/skills/**`、`.codelk/settings/mcp.json` | shared profile 與 **framework** profile 都會帶走（`role.json` 的 framework owns 已含 `.codelk/rules/**` 與 `AGENTS.md`）；project 由 `sync-shared` 與模板取得 |
@@ -82,7 +83,7 @@ pwsh -NoProfile -File E:\Codelk-VS\scripts\optional\install-global.ps1
 | `AGENTS.md` | `templates/framework/AGENTS.md.example` | 母版入口（受控區塊為占位）／新專案範本 |
 | shared 的 `AGENTS.md` | `templates/framework/AGENTS-shared.md.example` | 僅 shared profile（rootMaps 落根）；播種與遷移時排除，不進業務專案 |
 
-**不會被帶走的東西**：`docs/MANUAL.md`、`docs/DERIVATION.md`、`docs/GETTING-STARTED.md`、`docs/MAINTAINING.md`、`scripts/export-role.ps1`、`dist/`、`plans/`、`reports/`（project 除外）、母版自身的 `AGENTS.md` 等（只在 project profile 帶走）。
+**不會被帶走的東西**：`docs/MANUAL.md`、`docs/DERIVATION.md`、`docs/GETTING-STARTED.md`、`docs/MAINTAINING.md`、`scripts/export-role.ps1`、`scripts/maintainer/`、`dist/`、`plans/`、`reports/`（project 除外）、母版自身的 `AGENTS.md` 等（只在 project profile 帶走）。
 
 ### 步驟 3：修改
 
@@ -107,7 +108,16 @@ powershell.exe -NoProfile -File .codelk/scripts/lint-ps.ps1
 
 ### 步驟 5：自我驗證
 
-母版不能直接跑業務腳本，驗證方式是「派生到暫存目錄再跑」：
+母版不能直接跑業務腳本，驗證方式是「派生到暫存目錄再跑」。以下整段序列已封裝成一支母版專用腳本（`scripts/maintainer/verify-master.ps1`；不屬任何 profile 的 `owns`，派生時不會被帶走）：
+
+```powershell
+pwsh -NoProfile -File scripts/maintainer/verify-master.ps1
+# 或 powershell.exe -NoProfile -File scripts/maintainer/verify-master.ps1
+```
+
+它會依序執行「靜態檢查 → 派生 framework／shared／project → 播種暫存專案（`-SharedDir` 接上 shared）→ `apply-settings` 重跑（須全 `UNCHANGED`）→ `sync-framework`／`sync-shared`」，成功時最後一行是 `RESULT    : PASS`、退出碼 0；失敗時列出各項 `FAIL:` 並保留工作目錄（`dist/_verify`）供檢查。常用參數：`-Keep`（保留工作目錄）、`-SkipLint`、`-SkipSync`、`-WorkDir <dir>`、`-Root <dir>`。
+
+需要手動逐步跑時，下面是同一條序列：
 
 > **在母版機器上驗證 ≠ 在母版根目錄啟動 CLI**：母版根目錄的 `start-*.ps1`、`apply-settings.ps1`、`sync-models.ps1` 會被母版防護（`role = template`）拒絕，這是刻意的；母版維護者要驗證新增的規則／技能，走的是下面「派生 → 播種暫存專案 → 同步 → 渲染檢查」這條路（回灌 shared 資產的驗證也一樣，見「回灌 shared 資產到母版」步驟 3）。母版目錄本身只直接開 agent 讀 `AGENTS.md`／`.codelk/rules/`，不使用隔離啟動器與渲染產物。
 

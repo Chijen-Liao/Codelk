@@ -781,6 +781,7 @@ pwsh -NoProfile -File <framework>\scripts\optional\install-global.ps1 -Uninstall
 | 腳本 | 必要參數 | 常用參數 |
 |---|---|---|
 | `scripts/export-role.ps1` | `-Role <framework\|shared\|project>` | `-OutDir`、`-Force` |
+| `scripts/maintainer/verify-master.ps1` | — | `-Root`、`-WorkDir`、`-Keep`、`-SkipLint`、`-SkipSync` |
 | `scripts/seed-project.ps1` | `-TargetDir` | `-FrameworkDir`、`-SharedDir`、`-Force`、`-NoShortcuts` |
 | `scripts/sync-framework.ps1` | `-ProjectDir` | `-FrameworkDir`、`-Force`、`-ForceAll` |
 | `scripts/sync-shared.ps1` | `-ProjectDir -SharedDir` | `-SourceName`、`-Force`、`-ForceAll` |

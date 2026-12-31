@@ -139,6 +139,7 @@
         "scripts/sync-shared.ps1",
         "scripts/migrate-v02.ps1",
         "scripts/optional/**",
+        "scripts/maintainer/**",
         "docs/framework/**",
         "templates/framework/**"
       ]
